@@ -366,6 +366,85 @@ export function applyCalibration(mask, calib = DEFAULT_CALIB) {
   return binarize(out);
 }
 
+// ---------- Beschnittzugabe (MPC-Fill-Rand) ----------
+
+/** MakePlayingCards: 36 px je Seite bei 300 dpi = 0,12 Zoll (≈ 3 mm) Beschnittzugabe. */
+export const MPC_BLEED_IN = 0.12;
+export const bleedPx = (dpi) => Math.round(MPC_BLEED_IN * dpi);
+
+/**
+ * Karte (Canvas mit runden, transparenten Ecken) mit Beschnittzugabe b px je Seite:
+ * Randpixel werden nach außen fortgesetzt, die Ecken in der Randfarbe gefüllt
+ * (MPC schneidet die runden Ecken selbst).
+ */
+export function padCard(src, b) {
+  const w = src.width; const h = src.height;
+  const out = mkCanvas(w + 2 * b, h + 2 * b);
+  const x = out.getContext('2d');
+  const k = Math.max(2, Math.round(w / 375)); // ein paar Pixel innerhalb der Kante (Kantenglättung meiden)
+  const s = src.getContext('2d', { willReadFrequently: true }).getImageData(k, Math.round(h / 2), 1, 1).data;
+  x.fillStyle = `rgb(${s[0]},${s[1]},${s[2]})`;
+  x.fillRect(0, 0, out.width, out.height);
+  x.drawImage(src, b, b);
+  x.imageSmoothingEnabled = false;
+  // Spalte/Zeile k Pixel innerhalb der Kante nach außen strecken – inklusive der äußersten k Pixel der
+  // Karte (die sind oft etwas heller/geglättet und würden sonst als Saum sichtbar)
+  const e = b + k;
+  x.drawImage(src, k, 0, 1, h, 0, b, e, h);
+  x.drawImage(src, w - 1 - k, 0, 1, h, w + b - k, b, e, h);
+  x.drawImage(src, 0, k, w, 1, b, 0, w, e);
+  x.drawImage(src, 0, h - 1 - k, w, 1, b, h + b - k, w, e);
+  // Eckbereiche der Ränder: dort sind die Randspalten (runde Ecken) transparent -> Randfarbe bleibt
+  return out;
+}
+
+/** Canvas mit weißem Rand (Testkarten). */
+export function padWhite(src, b) {
+  const out = mkCanvas(src.width + 2 * b, src.height + 2 * b);
+  const x = out.getContext('2d');
+  x.fillStyle = WHITE;
+  x.fillRect(0, 0, out.width, out.height);
+  x.drawImage(src, b, b);
+  return out;
+}
+
+/**
+ * Folienmaske mit Beschnittzugabe b px je Seite: Kanten nach außen fortgesetzt; die runden Ecken
+ * bekommen den Wert des Rands (foliert, wenn der äußere Rand foliert ist) – wie bei der Farbkarte.
+ * white = true: Rand einfach weiß (Testkarten).
+ */
+export function padMask(mask, b, { radius = 75, white = false } = {}) {
+  const { w, h, bits } = mask;
+  const W2 = w + 2 * b; const H2 = h + 2 * b;
+  const out = new Uint8Array(W2 * H2);
+  const k = 4;
+  const edge = white ? 0 : bits[Math.round(h / 2) * w + k];
+  const r = radius;
+  const outside = (x, y) => {
+    const cx = x < r ? r : x > w - 1 - r ? w - 1 - r : x;
+    const cy = y < r ? r : y > h - 1 - r ? h - 1 - r : y;
+    return (x - cx) ** 2 + (y - cy) ** 2 > r * r;
+  };
+  const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+  for (let y2 = 0; y2 < H2; y2++) {
+    const y = y2 - b;
+    const inY = y >= 0 && y < h;
+    for (let x2 = 0; x2 < W2; x2++) {
+      const x = x2 - b;
+      let v;
+      if (inY && x >= 0 && x < w) v = outside(x, y) ? edge : bits[y * w + x];
+      else if (white) v = 0;
+      else {
+        const sx = clamp(x, k, w - 1 - k); const sy = clamp(y, k, h - 1 - k);
+        v = outside(sx, sy) ? edge : bits[sy * w + sx];
+      }
+      out[y2 * W2 + x2] = v;
+    }
+  }
+  const canvas = bitsToCanvas(out, W2, H2);
+  return { canvas, bits: out, w: W2, h: H2 };
+}
+
 // ---------- Testkarten zum Kalibrieren ----------
 
 /** Messpunkte (Kartenkoordinaten, 600 dpi): Mitte, rechts, unten. */
@@ -442,7 +521,7 @@ export function colorTestCard() {
 }
 
 /** Testkarte für den Foliendrucker: Kreuze an den Messpunkten und Kartenumriss (mit Kalibrierung). */
-export function foilTestCard(calib) {
+export function foilTestCard(calib, bleed = 0) {
   const c = mkCanvas(FOIL_W, FOIL_H);
   const x = c.getContext('2d', { willReadFrequently: true });
   x.fillStyle = WHITE;
@@ -465,7 +544,8 @@ export function foilTestCard(calib) {
   }
   x.font = 'bold 70px sans-serif';
   x.fillText('Testkarte 2: Foliendrucker', 110, 1500);
-  const bits = binarize(c);
+  let bits = binarize(c);
+  if (bleed) bits = padMask(bits, bleed, { white: true });
   // nur Lage/Größe/Drehung – Verbreitern würde die Kreuze nur dicker machen
   return applyCalibration(bits, { ...calib, grow: 0 }).canvas;
 }

@@ -6,6 +6,7 @@ import * as customArt from './customart.js';
 import {
   FOIL_AREAS, FOIL_ELEMENTS, FOIL_MODES, defaultFoilSelection, DEFAULT_CALIB, applyCalibration, foilPng,
   colorTestCard, foilTestCard, correctCalibration, bwCanvasPng, canvasPngWithDpi,
+  bleedPx, padCard, padMask, padWhite, FOIL_DPI,
 } from './render/foil.js';
 
 const $ = (id) => document.getElementById(id);
@@ -224,12 +225,22 @@ function saveBlob(blob, name) {
 }
 const fileBase = (model) => `${model.face.name.replace(/[^\w\- ]+/g, '').trim() || 'card'} (${state.card.set.toUpperCase()} ${state.card.collector_number})`;
 
+// MPC-Fill-Rand (Beschnittzugabe) für alle Downloads; Standard an, Wahl bleibt gespeichert
+const BLEED_KEY = 'mtg-cardmaker-bleed';
+try { if (localStorage.getItem(BLEED_KEY) === '0') $('opt-bleed').checked = false; } catch { /* egal */ }
+$('opt-bleed').addEventListener('change', () => {
+  try { localStorage.setItem(BLEED_KEY, $('opt-bleed').checked ? '1' : '0'); } catch { /* egal */ }
+});
+const withBleed = () => $('opt-bleed').checked;
+
 async function downloadColor() {
   const scale = Number($('opt-scale').value) || 1;
-  const canvas = document.createElement('canvas');
+  let canvas = document.createElement('canvas');
   const model = buildModel(state.card, state.set, currentOptions(scale));
   await renderCard(canvas, model, await deps());
-  const blob = await new Promise((r) => canvas.toBlob(r, 'image/png'));
+  if (withBleed()) canvas = padCard(canvas, bleedPx(FOIL_DPI * scale));
+  // PNG mit eingetragener Auflösung (600 bzw. ≈800 dpi) -> druckt in echter Kartengröße
+  const blob = await canvasPngWithDpi(canvas, FOIL_DPI * scale);
   saveBlob(blob, `${fileBase(model)}.png`);
 }
 
@@ -238,7 +249,8 @@ async function downloadFoil() {
   const o = { ...currentOptions(1), foil: foil.sel };
   const model = buildModel(state.card, state.set, o);
   await renderCard(document.createElement('canvas'), model, await deps());
-  const blob = await foilPng(applyCalibration(model.foil, foil.calib));
+  const mask = withBleed() ? padMask(model.foil, bleedPx(FOIL_DPI), { radius: model.layout.radius }) : model.foil;
+  const blob = await foilPng(applyCalibration(mask, foil.calib));
   saveBlob(blob, `${fileBase(model)} - Folie.png`);
 }
 
@@ -353,10 +365,11 @@ $('cal-apply').addEventListener('click', () => {
   drawFoilPreview();
 });
 $('cal-card-color').addEventListener('click', () => busy($('cal-card-color'), async () => {
-  saveBlob(await canvasPngWithDpi(colorTestCard()), 'Testkarte 1 - Farbdrucker.png');
+  const c = colorTestCard();
+  saveBlob(await canvasPngWithDpi(withBleed() ? padWhite(c, bleedPx(FOIL_DPI)) : c), 'Testkarte 1 - Farbdrucker.png');
 }));
 $('cal-card-foil').addEventListener('click', () => busy($('cal-card-foil'), async () => {
-  saveBlob(await bwCanvasPng(foilTestCard(foil.calib)), 'Testkarte 2 - Foliendrucker.png');
+  saveBlob(await bwCanvasPng(foilTestCard(foil.calib, withBleed() ? bleedPx(FOIL_DPI) : 0)), 'Testkarte 2 - Foliendrucker.png');
 }));
 
 /** Vorschau: Schwarz-Weiß wie gedruckt (mit Kalibrierung) oder silbern über der Karte. */

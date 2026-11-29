@@ -44,6 +44,11 @@ Danach im Browser: <http://localhost:8080> (Direktlink: `http://localhost:8080/?
   Ausschnitt (Seitenverhältnis) wie das Original haben, sonst erscheint ein Hinweis.
 - **Optionen**: Flavortext an/aus, Reminder-Text an/aus, feste Schriftgröße, Artwork zoomen/verschieben,
   Fußzeilentext, PNG-Export in 1500×2100 (600 dpi) oder 2010×2814 (≈800 dpi).
+- **MPC-Fill-Rand** (Standard an): Alle Downloads (Farb-PNG, Folien-PNG, Testkarten) bekommen die Beschnittzugabe
+  von MakePlayingCards: 36 px je Seite bei 300 dpi = 0,12″ ≈ 3 mm. Bei 600 dpi sind das 72 px, das Bild hat dann
+  1644 × 2244 px (bei ≈800 dpi 2202 × 3006 px). Der Rand setzt die Kartenkante nach außen fort, die runden Ecken
+  werden in der Randfarbe gefüllt. In der Folienmaske ist der Rand foliert, wenn der äußere Rand foliert ist.
+  Die PNGs tragen ihre Auflösung (pHYs) und drucken so in echter Größe.
 
 ### Folienmodus (zweiter Drucker)
 

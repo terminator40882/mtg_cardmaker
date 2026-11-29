@@ -14,7 +14,7 @@ import { dfcKind, drawDfcIcon, drawMdfcTab, drawBackPT, dfcIconUrl } from './dfc
 import { renderLandscape } from './landscape.js';
 import { layoutPlaneswalker, drawPlaneswalkerText, drawLoyaltyShield as drawPwShield, setPwIcons } from './planeswalker.js';
 import { ccStatus, ccLayers, loadLayers, drawLayers, prepareLayers, ccArtBounds, drawWatermark, ccPwIcons, matchFrameColors, ccSymbolMap, CC_FLAVOR_BAR, CC_FLAVOR_BAR_LIGHT, ccDfcFrame, ccColumnImages, ccLandscapeLayers, ccClearFrame } from './cc.js';
-import { getPool, toBitmap } from './pool.js';
+import { getPool, toBitmap, toBitmapMax } from './pool.js';
 import { fitRulesVariant } from './rulesfit.js';
 import { alignArt, fitTextToScan, blockExtent, scanLines, boxEdges, sampleTextColor, cacheArtAlignment, hasArtAlignment, inkSimilarity } from './align.js';
 
@@ -489,7 +489,8 @@ export async function renderCard(canvas, model, deps) {
       }).catch(() => null));
     }
     if (cc && art && scanBm && opts.alignArt && !hasArtAlignment(alignKey)) {
-      const artBm = await toBitmap(art);
+      // die Ausrichtung rechnet höchstens mit halber Kartenauflösung – 2048 px genügen (Ergebnis ist größenunabhängig)
+      const artBm = await toBitmapMax(art, 2048);
       if (artBm) alignJob = pool.run('align', { art: artBm, scan: scanBm, box: alignBox, W, H }).catch(() => null);
     }
   }

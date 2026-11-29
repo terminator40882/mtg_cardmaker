@@ -320,11 +320,36 @@ $('art-drop').addEventListener('dragover', (e) => { e.preventDefault(); e.dataTr
 $('art-drop').addEventListener('dragleave', (e) => {
   if (!$('art-drop').contains(e.relatedTarget)) $('art-drop').classList.remove('dragover');
 });
-$('art-drop').addEventListener('drop', (e) => {
+$('art-drop').addEventListener('drop', async (e) => {
   e.preventDefault();
   $('art-drop').classList.remove('dragover');
-  const file = [...(e.dataTransfer.files || [])].find((f) => /^image\//.test(f.type)) || e.dataTransfer.files?.[0];
-  useCustomArt(file);
+  const files = [...(e.dataTransfer.files || [])];
+  const file = files.find((f) => /^image\//.test(f.type)) || files[0];
+  if (file) { useCustomArt(file); return; }
+  // aus einem anderen Tab/Fenster gezogenes Bild: kommt nur als Adresse an
+  const url = (e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain') || '')
+    .split(/\r?\n/).map((l) => l.trim()).find((l) => l && !l.startsWith('#'));
+  if (!url) {
+    $('art-custom-info').textContent = 'Keine Bilddatei erkannt – bitte eine Bilddatei hierher ziehen.';
+    return;
+  }
+  const drop = $('art-drop');
+  drop.classList.add('busy');
+  let blob = null;
+  try {
+    const res = await fetch(url);
+    if (res.ok) blob = await res.blob();
+  } catch {
+    // fremde Seiten erlauben das Laden meist nicht (CORS)
+  } finally {
+    drop.classList.remove('busy');
+  }
+  if (!blob) {
+    $('art-custom-info').textContent = 'Das gezogene Bild ließ sich nicht laden – bitte erst speichern und die Datei hierher ziehen.';
+    return;
+  }
+  const name = decodeURIComponent(url.split(/[?#]/)[0].split('/').pop() || '') || 'Artwork';
+  useCustomArt(new File([blob], name, { type: blob.type }));
 });
 // daneben fallengelassene Dateien nicht im Browser öffnen
 for (const t of ['dragover', 'drop']) {

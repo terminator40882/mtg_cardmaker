@@ -53,7 +53,8 @@ export async function ensure(key) {
 
 /** Übernimmt eine Bilddatei; wirft, wenn sie sich nicht als Bild dekodieren lässt. */
 export async function store(key, file) {
-  if (!/^image\//.test(file.type)) throw new Error('Keine Bilddatei');
+  // MIME-Typ fehlt je nach System (z. B. .webp/.avif) – dann entscheidet, ob sich die Datei dekodieren lässt
+  if (file.type && !/^image\//.test(file.type)) throw new Error('Keine Bilddatei');
   const { width, height } = await dimensions(file);
   const rec = { blob: file, name: file.name || 'Artwork', width, height, size: file.size, added: Date.now() };
   await tx('readwrite', (s) => s.put(rec, key));

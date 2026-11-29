@@ -91,7 +91,7 @@ function drawPwText(ctx, pw, L, pal, symbols) {
         const lines = r.lay.blocks[0].lines;
         const cy = (lines[0].baseline + r.lay.offset - pw.cap + lines[lines.length - 1].baseline + r.lay.offset) / 2;
         ctx.save();
-        ctx.fillStyle = '#111';
+        ctx.fillStyle = '#000000';
         ctx.font = `${sizeForCap(ctx, 'CMRules', pw.cap)}px CMRules`;
         ctx.fillText(':', L.text.x - pw.cap * 0.55, cy + pw.cap * 0.35);
         ctx.restore();
@@ -125,7 +125,7 @@ function drawPwText(ctx, pw, L, pal, symbols) {
   ctx.clip();
   shape();
   ctx.lineWidth = 5;
-  ctx.strokeStyle = 'rgba(20,20,20,0.85)';
+  ctx.strokeStyle = '#000000';
   ctx.stroke();
   ctx.restore();
 
@@ -139,7 +139,7 @@ function drawPwText(ctx, pw, L, pal, symbols) {
   };
   if (withCost.length > 1) {
     ctx.save();
-    ctx.strokeStyle = 'rgba(20,20,20,0.9)';
+    ctx.strokeStyle = '#000000';
     ctx.lineWidth = 4;
     ctx.beginPath();
     ctx.moveTo(L.pwIcon.line, centerOf(withCost[0]));
@@ -154,7 +154,7 @@ function drawPwText(ctx, pw, L, pal, symbols) {
       const cy = centerOf(r);
       // Doppelpunkt zwischen Symbol und Text
       ctx.save();
-      ctx.fillStyle = '#111';
+      ctx.fillStyle = '#000000';
       ctx.font = `${sizeForCap(ctx, 'CMRules', pw.cap)}px CMRules`;
       ctx.fillText(':', L.text.x - pw.cap * 0.55, cy + pw.cap * 0.35);
       ctx.restore();
@@ -223,7 +223,7 @@ function drawLoyaltyCostInner(ctx, cost, cx, cy) {
   ctx.fill();
   ctx.shadowColor = 'transparent';
   badgePath(ctx, kind, cx, cy, w, h);
-  ctx.fillStyle = '#1c1c1d';
+  ctx.fillStyle = '#000000';
   ctx.fill();
   ctx.restore();
   drawFittedLine(ctx, cost, 'CMTitle', 38, cx, cy + 19, w - 14, { align: 'center', color: '#fff' });
@@ -270,7 +270,7 @@ function drawShieldInner(ctx, value, S) {
   ctx.fill();
   ctx.shadowColor = 'transparent';
   path(w - 22, h - 20);
-  ctx.fillStyle = '#1c1c1d';
+  ctx.fillStyle = '#000000';
   ctx.fill();
   ctx.restore();
   foilCat(ctx, 'pt');

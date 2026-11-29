@@ -625,6 +625,45 @@ export function drawLayers(ctx, layers, W, H, scale, { borderColor } = {}) {
   return frame;
 }
 
+/**
+ * Färbt den sichtbaren Rand (Ebenen der Kategorie 'border', auch die Rand-Bereiche ganzer
+ * Rahmenbilder) einheitlich in color ein – z. B. reines Schwarz statt Fast-Schwarz.
+ */
+const borderCache = new WeakMap();
+export function forceBorderColor(ctx, layers, w, h, color = '#000000') {
+  const m = foilLayers(layers, w, h, { areas: { border: true }, elements: {} });
+  let c = borderCache.get(m);
+  if (!c) {
+    c = mkCanvas(w, h);
+    const x = c.getContext('2d', { willReadFrequently: true });
+    x.drawImage(m, 0, 0);
+    const img = x.getImageData(0, 0, w, h);
+    const d = img.data;
+    // schwarz = Rand sichtbar -> deckend; weiß/transparent -> nichts (Kanten weich)
+    for (let i = 0; i < d.length; i += 4) {
+      d[i + 3] = Math.round(((255 - d[i]) * d[i + 3]) / 255);
+      d[i] = 0; d[i + 1] = 0; d[i + 2] = 0;
+    }
+    x.putImageData(img, 0, 0);
+    borderCache.set(m, c);
+  }
+  const draw = () => {
+    ctx.save();
+    if (color !== '#000000') {
+      // andere Farbe: Silhouette einfärben
+      const t = mkCanvas(w, h);
+      const tx = t.getContext('2d');
+      tx.drawImage(c, 0, 0);
+      tx.globalCompositeOperation = 'source-in';
+      tx.fillStyle = color;
+      tx.fillRect(0, 0, w, h);
+      ctx.drawImage(t, 0, 0, w, h);
+    } else ctx.drawImage(c, 0, 0, w, h);
+    ctx.restore();
+  };
+  if (ctx.__foil) ctx.__foil.pause(draw); else draw();
+}
+
 /** Vorab zusammengesetzten Rahmen (w × h, z. B. Querformat) im aktuellen Koordinatensystem zeichnen. */
 export function drawPreparedLayers(ctx, layers, w, h, scale) {
   const frame = prepareLayers(layers, w, h, scale);

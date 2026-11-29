@@ -8,7 +8,7 @@ import { drawSetSymbol } from './setsymbol.js';
 import { fillTexture, hexToRgb } from './textures.js';
 import { roundRect } from './frames.js';
 import { drawDfcIcon, drawBackPT } from './dfc.js';
-import { drawLayers, drawPreparedLayers } from './cc.js';
+import { drawLayers, drawPreparedLayers, forceBorderColor } from './cc.js';
 import { foilCat } from './foil.js';
 
 const rgba = (hex, a) => `rgba(${hexToRgb(hex).join(',')},${a})`;
@@ -32,13 +32,13 @@ function headerAndType(ctx, HL, face, card, symbols, setIcon, nameShift = 0, off
   const N = HL.nameText;
   foilCat(ctx, 'name');
   drawFittedLine(ctx, smartQuotes(face.name), N.family, N.cap, N.x + nameShift, N.baseline,
-    N.right - N.x - nameShift - cw - (cw ? 20 : 0), { color: '#111' });
+    N.right - N.x - nameShift - cw - (cw ? 20 : 0), { color: '#000000' });
   foilCat(ctx, 'setsym');
   const symW = drawSetSymbol(ctx, setIcon, card.rarity, { ...HL.setSym, outline: 4, official });
   const T = HL.typeText;
   foilCat(ctx, 'typeline');
   drawFittedLine(ctx, face.type_line, T.family, T.cap, T.x, T.baseline,
-    HL.setSym.right - (symW ? symW + 24 : 0) - T.x, { color: '#111' });
+    HL.setSym.right - (symW ? symW + 24 : 0) - T.x, { color: '#000000' });
 }
 
 function rulesFor(face, opts, keywords) {
@@ -66,6 +66,13 @@ export function renderLandscape(ctx, model, env) {
         drawArt(ctx, cropImage(art, i * 0.5, i * 0.5 + 0.5), { x: a.x - 6, y: a.y - 6, w: a.w + 12, h: a.h + 12 }, opts.art, a);
       });
       drawLayers(ctx, cc.layers, L.W, L.H, scale);
+      if (model.borderKey === 'black') {
+        // Hochformat-Rahmen: in Kartenkoordinaten (ohne Querformat-Drehung) einfärben
+        ctx.save();
+        ctx.setTransform(scale, 0, 0, scale, 0, 0);
+        forceBorderColor(ctx, cc.layers, L.W, L.H);
+        ctx.restore();
+      }
     }
     L.halves.forEach((HL, i) => {
       const face = card.card_faces[i];
@@ -76,7 +83,7 @@ export function renderLandscape(ctx, model, env) {
         foilCat(ctx, 'artline');
         ctx.save();
         ctx.lineWidth = 4;
-        ctx.strokeStyle = 'rgba(10,10,10,0.9)';
+        ctx.strokeStyle = '#000000';
         ctx.strokeRect(HL.art.x - 2, HL.art.y - 2, HL.art.w + 4, HL.art.h + 4);
         ctx.restore();
       }
@@ -99,6 +106,7 @@ export function renderLandscape(ctx, model, env) {
       // Verteidigungs-Schild sind im Rahmenbild enthalten
       drawArt(ctx, art, { x: BL.art.x - 10, y: BL.art.y, w: BL.art.w + 10, h: BL.art.h }, opts.art, BL.artFit);
       drawPreparedLayers(ctx, cc.layers, BL.W, BL.H, scale);
+      if (model.borderKey === 'black') forceBorderColor(ctx, cc.layers, BL.W, BL.H);
     } else {
       drawArt(ctx, art, BL.art, opts.art, BL.artFit);
       // Rahmen: schmale Kante links + Konturen, Rest ist Artwork
@@ -184,7 +192,7 @@ function drawDefense(ctx, value, D) {
   ctx.fill();
   ctx.shadowColor = 'transparent';
   star(r - 12);
-  ctx.fillStyle = '#1b1b1b';
+  ctx.fillStyle = '#000000';
   ctx.fill();
   ctx.restore();
   foilCat(ctx, 'pt');

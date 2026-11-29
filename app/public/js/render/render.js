@@ -13,7 +13,7 @@ import { historicWordings, expectedWording } from './wording.js';
 import { dfcKind, drawDfcIcon, drawMdfcTab, drawBackPT, dfcIconUrl } from './dfc.js';
 import { renderLandscape } from './landscape.js';
 import { layoutPlaneswalker, drawPlaneswalkerText, drawLoyaltyShield as drawPwShield, setPwIcons } from './planeswalker.js';
-import { ccStatus, ccLayers, loadLayers, drawLayers, prepareLayers, ccArtBounds, drawWatermark, ccPwIcons, matchFrameColors, ccSymbolMap, CC_FLAVOR_BAR, CC_FLAVOR_BAR_LIGHT, ccDfcFrame, ccColumnImages, ccLandscapeLayers, ccClearFrame } from './cc.js';
+import { forceBorderColor, ccStatus, ccLayers, loadLayers, drawLayers, prepareLayers, ccArtBounds, drawWatermark, ccPwIcons, matchFrameColors, ccSymbolMap, CC_FLAVOR_BAR, CC_FLAVOR_BAR_LIGHT, ccDfcFrame, ccColumnImages, ccLandscapeLayers, ccClearFrame } from './cc.js';
 import { getPool, toBitmap, toBitmapMax } from './pool.js';
 import { fitRulesVariant } from './rulesfit.js';
 import { beginFoil, finishFoil, foilCat, withFoilCat } from './foil.js';
@@ -182,7 +182,7 @@ function drawArtInner(ctx, img, clip, adj, fit) {
   if (clip.r) roundRect(ctx, clip.x, clip.y, clip.w, clip.h + clip.r * 2, clip.r);
   else ctx.rect(clip.x, clip.y, clip.w, clip.h);
   ctx.clip();
-  ctx.fillStyle = '#111';
+  ctx.fillStyle = '#000000';
   ctx.fillRect(clip.x, clip.y, clip.w, clip.h);
   if (img) {
     const p = placeArt(img, fit, adj);
@@ -236,7 +236,7 @@ function drawLoyaltyCost(ctx, cost, cx, cy) {
     ctx.moveTo(x0, t); ctx.lineTo(x1, t); ctx.lineTo(x1 - 8, b); ctx.lineTo(x0 + 8, b);
   }
   ctx.closePath();
-  ctx.fillStyle = '#1b1a19';
+  ctx.fillStyle = '#000000';
   ctx.shadowColor = 'rgba(0,0,0,0.5)';
   ctx.shadowBlur = 8;
   ctx.fill();
@@ -264,7 +264,7 @@ function drawLoyaltyShield(ctx, value, L) {
   ctx.quadraticCurveTo(cx + w / 2, top + h * 0.9, cx, top + h);
   ctx.quadraticCurveTo(cx - w / 2, top + h * 0.9, cx - w / 2, top + h * 0.55);
   ctx.closePath();
-  ctx.fillStyle = '#1b1a19';
+  ctx.fillStyle = '#000000';
   ctx.shadowColor = 'rgba(0,0,0,0.5)';
   ctx.shadowBlur = 10;
   ctx.fill();
@@ -320,8 +320,8 @@ function drawInfoInner(ctx, model) {
   const onFrame = L.style !== 'm15';
   // M15: Text steht im Rand; sonst direkt auf der Rahmenfläche
   const bg = onFrame ? (L.style === 'retro' ? model.palettes[0].retroTex[1] : model.palettes[0].tex[1]) : null;
-  const color = onFrame ? (luminance(bg) > 0.5 ? '#111' : '#f4f2ee') : (model.lightBorder ? '#111' : '#f2f2f2');
-  const shadow = onFrame && color !== '#111' ? 'rgba(0,0,0,0.8)' : null;
+  const color = onFrame ? (luminance(bg) > 0.5 ? '#000000' : '#f4f2ee') : (model.lightBorder ? '#000000' : '#f2f2f2');
+  const shadow = onFrame && color !== '#000000' ? 'rgba(0,0,0,0.8)' : null;
   const fs = (fam, cap) => `${sizeForCap(ctx, fam, cap).toFixed(2)}px ${fam}`;
   ctx.save();
   ctx.fillStyle = color;
@@ -569,6 +569,8 @@ export async function renderCard(canvas, model, deps) {
     }
     perfMark('colors');
     foilCat(ctx, 'watermark');
+    // schwarzer Rand: 100 % Schwarz (Card-Conjurer-Grafik und Farbabgleich liefern sonst Fast-Schwarz)
+    if (model.borderKey === 'black') forceBorderColor(ctx, cc, W, H, '#000000');
     if (opts.watermark !== false) await drawWatermark(ctx, model, L, scale);
   } else {
     if (model.palettes[0].variant === 'devoid' && L.style === 'm15') {
@@ -587,7 +589,7 @@ export async function renderCard(canvas, model, deps) {
   if (!cc && L.style === 'm15' && L.kind !== 'pw') {
     ctx.save();
     ctx.lineWidth = 4;
-    ctx.strokeStyle = 'rgba(10,10,10,0.9)';
+    ctx.strokeStyle = '#000000';
     ctx.strokeRect(L.art.x - 2, L.art.y - 2, L.art.w + 4, L.art.h + 4);
     ctx.restore();
   }
@@ -595,20 +597,22 @@ export async function renderCard(canvas, model, deps) {
   const retro = L.style === 'retro';
   // Rückseiten von Transform-Karten haben dunkle Leisten mit weißer Schrift
   const darkBack = model.card.layout === 'transform' && model.faceIdx === 1 && L.style === 'm15';
-  let headColor = darkBack ? '#ffffff' : retro ? (luminance(model.palettes[0].retroTex[1]) > 0.55 ? '#111' : '#fbfaf6') : '#111';
+  let headColor = darkBack ? '#ffffff' : retro ? (luminance(model.palettes[0].retroTex[1]) > 0.55 ? '#000000' : '#fbfaf6') : '#000000';
   // Schriftfarbe von Name/Typzeile aus dem Scan (z. B. weiße Titel mit Schatten auf hellen Ice-Age-Rahmen)
   const sampleHead = (t, fam, cap, x, base, maxW) => (opts.alignArt && scan && opts.matchColors !== false
     ? sampleTextColor(scan, W, H, { x: x - 10, y: base - cap * 1.6, w: Math.min(maxW, 900) + 20, h: cap * 2.1 },
       (c) => drawFittedLine(c, t, fam, cap, x, base, maxW, { color: '#fff' }), { maxLightBg: retro ? 256 : 140 }) : null);
   const sampledName = sampleHead(smartQuotes(face.name), L.nameText.family, L.nameText.cap, L.nameText.x, L.nameText.baseline, L.nameText.right - L.nameText.x - 200);
-  if (sampledName) headColor = sampledName;
+  // dunkle Schrift ist gedruckt schwarz – im Scan nur durch Druckraster/Papier aufgehellt
+  const deepBlack = (c) => (c && luminance(c) < 0.3 ? '#000000' : c);
+  if (sampledName) headColor = deepBlack(sampledName);
   const headShadow = (retro || darkBack) && luminance(headColor) > 0.45 ? 'rgba(0,0,0,0.9)' : null;
   // Typzeile eigens: bei Clear Textboxes ("inverted") liegt sie dunkel über dem Artwork -> weiße Schrift
   // mit Schatten (packM15ClearTextboxes), sonst wie der Name; der Scan entscheidet, wenn vorhanden
   const clear = !!cc && ccClearFrame(model);
   let typeColor = clear ? '#ffffff' : headColor;
   const sampledType = sampleHead(face.type_line, L.typeText.family, L.typeText.cap, L.typeText.x, L.typeText.baseline, L.setSym.right - L.typeText.x - 200);
-  if (sampledType && !clear) typeColor = sampledType;
+  if (sampledType && !clear) typeColor = deepBlack(sampledType);
   const typeShadow = luminance(typeColor) > 0.45 && (retro || darkBack || clear || luminance(headColor) <= 0.45) ? 'rgba(0,0,0,0.9)' : headShadow;
 
   perfMark('frame');
@@ -889,7 +893,7 @@ export async function renderCard(canvas, model, deps) {
     } else {
       const b = L.ptPlate;
       drawFittedLine(ctx, pt, L.pt.family, L.pt.cap, b.x + b.w / 2, b.y + b.h / 2 + L.pt.baselineOffset, b.w - 50,
-        { align: 'center', color: flags.vehicle || darkBack ? '#ffffff' : '#111' });
+        { align: 'center', color: flags.vehicle || darkBack ? '#ffffff' : '#000000' });
     }
   }
 

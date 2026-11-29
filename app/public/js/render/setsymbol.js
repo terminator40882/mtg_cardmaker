@@ -1,7 +1,7 @@
 // Set-Symbol mit Seltenheitsfarbe (Verlauf) und Kontur – wie auf echten Karten.
 
 const RARITY = {
-  common: { fill: ['#1b1b1b', '#1b1b1b', '#1b1b1b'], outline: '#ffffff' },
+  common: { fill: ['#000000', '#000000', '#000000'], outline: '#ffffff' },
   uncommon: { fill: ['#5e6a75', '#e6eef4', '#5e6a75'], outline: '#000000' },
   rare: { fill: ['#8a6a24', '#f5dc95', '#8a6a24'], outline: '#000000' },
   mythic: { fill: ['#b52b12', '#f9a640', '#b52b12'], outline: '#000000' },
@@ -48,7 +48,7 @@ export function drawSetSymbol(ctx, img, rarity, { right, cy, h, maxW, outline = 
   const m = mask.getContext('2d');
   m.drawImage(img, pad * res, pad * res, dw * res, dh * res);
 
-  let style = plain ? { fill: ['#111', '#111', '#111'], outline: null } : (RARITY[rarity] || RARITY.common);
+  let style = plain ? { fill: ['#000000', '#000000', '#000000'], outline: null } : (RARITY[rarity] || RARITY.common);
   // Farben dieses Drucks aus dem Scan übernehmen (Seltenheitsfarben variieren je Set,
   // z. B. Dominaria-Commons weiß mit schwarzer Kontur, Kaldheim-Commons schwarz mit weißer)
   // Nur die Ausprägung der Commons schwankt (hell mit dunkler Kontur vs. dunkel mit heller Kontur);

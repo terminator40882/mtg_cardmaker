@@ -178,7 +178,7 @@ function drawChapterMarker(ctx, numeral, cx, cy, pal) {
     const iw = 0.0787 * 1500; const ih = 0.0629 * 2100;
     ctx.drawImage(ccImg.sagaChapter, cx - iw / 2, cy - ih / 2, iw, ih);
     // Ziffern wie Card Conjurer: 0,0324 · H Schriftgröße, Grundlinie 0,0429 · H unter der Oberkante
-    drawFittedLine(ctx, numeral, 'CMRules', 46, cx, cy - ih / 2 + 0.0429 * 2100, iw - 24, { align: 'center', color: '#1c1a17' });
+    drawFittedLine(ctx, numeral, 'CMRules', 46, cx, cy - ih / 2 + 0.0429 * 2100, iw - 24, { align: 'center', color: '#000000' });
     return;
   }
   const hex = (ww, hh) => {
@@ -193,7 +193,7 @@ function drawChapterMarker(ctx, numeral, cx, cy, pal) {
   };
   ctx.save();
   hex(w, h);
-  ctx.fillStyle = '#2a2622';
+  ctx.fillStyle = '#000000';
   ctx.shadowColor = 'rgba(0,0,0,0.45)';
   ctx.shadowBlur = 6;
   ctx.fill();
@@ -206,7 +206,7 @@ function drawChapterMarker(ctx, numeral, cx, cy, pal) {
   ctx.fillStyle = g;
   ctx.fill();
   ctx.restore();
-  drawFittedLine(ctx, numeral, 'CMRules', 40, cx, cy + 20, w - 18, { align: 'center', color: '#1c1a17' });
+  drawFittedLine(ctx, numeral, 'CMRules', 40, cx, cy + 20, w - 18, { align: 'center', color: '#000000' });
 }
 
 // ---------------------------------------------------------------- Class
@@ -326,9 +326,9 @@ function drawLevelText(ctx, header, x, y, w, h, symbols) {
     cx += d + 4;
   }
   ctx.save();
-  ctx.fillStyle = '#111';
+  ctx.fillStyle = '#000000';
   ctx.font = `${sizeForCap(ctx, 'CMRules', 30)}px CMRules`;
   ctx.fillText(':', cx + 2, cy + 14);
   ctx.restore();
-  drawFittedLine(ctx, `Level ${header.level}`, 'CMTitle', 33, x + w - 24, cy + 15, w * 0.45, { align: 'right', color: '#111' });
+  drawFittedLine(ctx, `Level ${header.level}`, 'CMTitle', 33, x + w - 24, cy + 15, w * 0.45, { align: 'right', color: '#000000' });
 }

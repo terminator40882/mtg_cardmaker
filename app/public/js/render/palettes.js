@@ -17,7 +17,7 @@ export const PALETTES = {
 export const VEHICLE_PT = { fill: '#9c6b42', rim: '#4a2e17', text: '#ffffff' };
 
 export const BORDER_COLORS = {
-  black: '#0f0d0b',
+  black: '#000000',
   white: '#f3f2ee',
   silver: '#a9aeb3',
   gold: '#c8a14a',

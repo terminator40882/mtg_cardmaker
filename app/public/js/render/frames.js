@@ -180,7 +180,7 @@ function drawPwLayer(ctx, L, pal) {
   ctx.beginPath();
   artPath(ctx, { ...L.art, x: L.art.x - 2, y: L.art.y - 2, w: L.art.w + 4, r: L.art.r + 2 });
   ctx.lineWidth = 4;
-  ctx.strokeStyle = 'rgba(15,15,15,0.9)';
+  ctx.strokeStyle = '#000000';
   ctx.stroke();
   ctx.restore();
   const cap = (b) => capsule(ctx, b, 20);
@@ -415,7 +415,7 @@ export function drawHolo(ctx, L) {
   ctx.beginPath();
   ctx.ellipse(cx, cy, rx, ry, 0, Math.PI, 0);
   ctx.closePath();
-  ctx.fillStyle = '#121212';
+  ctx.fillStyle = '#000000';
   ctx.fill();
   ctx.beginPath();
   ctx.ellipse(cx, cy + 2, rx - 9, ry - 8, 0, Math.PI, 0);

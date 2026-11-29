@@ -405,29 +405,39 @@ export function colorTestCard() {
       x.stroke();
     }
     x.fillStyle = '#1f6fd1';
-    x.font = '22px sans-serif';
+    x.font = 'bold 24px sans-serif';
     x.textAlign = 'center';
     for (let mm = -3; mm <= 3; mm++) {
       if (!mm) continue;
-      x.fillText(String(mm), t.x + mm * MM, t.y - R - 10);
-      x.fillText(String(mm), t.x - R - 26, t.y + mm * MM + 8);
+      const lbl = String(Math.abs(mm));
+      x.fillText(lbl, t.x + mm * MM, t.y - R - 12);
+      x.textAlign = 'right';
+      x.fillText(lbl, t.x - R - 10, t.y + mm * MM + 9);
+      x.textAlign = 'center';
     }
-    x.fillStyle = '#222';
+    // Vorzeichen an den Achsenenden
     x.font = 'bold 30px sans-serif';
-    x.fillText(t.label, t.x, t.y + R + 44);
+    x.fillText('−', t.x - R - 20, t.y - R - 40); x.fillText('+', t.x + R + 20, t.y - R - 40);
+    x.fillText('−', t.x - R - 40, t.y - R + 10); x.fillText('+', t.x - R - 40, t.y + R + 10);
+    x.fillStyle = '#222';
+    x.font = 'bold 48px sans-serif';
+    x.fillText(t.label, t.x, t.y + R + 64);
   }
   x.fillStyle = '#222';
   x.textAlign = 'left';
-  x.font = 'bold 40px sans-serif';
-  x.fillText('Testkarte 1: Farbdrucker', 110, 190);
-  x.font = '28px sans-serif';
+  x.font = 'bold 70px sans-serif';
+  x.fillText('Testkarte 1: Farbdrucker', 110, 210);
+  x.font = '44px sans-serif';
   const lines = [
-    'Raster: Linien alle 0,5 mm, Zahlen in mm (x nach rechts, y nach unten).',
-    'Diese Karte normal drucken, dann Testkarte 2 mit dem',
-    'Foliendrucker auf dasselbe Blatt (an derselben Stelle) drucken.',
-    'Je Messpunkt ablesen, wo die Mitte des Folienkreuzes liegt.',
+    'Raster: Linien alle 0,5 mm, Zahlen in mm',
+    '(x: + nach rechts, y: + nach unten).',
+    '1. Diese Karte mit dem Farbdrucker drucken.',
+    '2. Dasselbe Blatt in den Foliendrucker legen und',
+    '    Testkarte 2 drucken (und folieren).',
+    '3. Je Messpunkt ablesen, wo die Mitte des',
+    '    Folienkreuzes auf dem Raster liegt.',
   ];
-  lines.forEach((l, i) => x.fillText(l, 110, 250 + i * 40));
+  lines.forEach((l, i) => x.fillText(l, 110, 300 + i * 62));
   return c;
 }
 
@@ -453,10 +463,11 @@ export function foilTestCard(calib) {
     x.arc(t.x, t.y, 1 * MM, 0, Math.PI * 2);
     x.stroke();
   }
-  x.font = 'bold 40px sans-serif';
+  x.font = 'bold 70px sans-serif';
   x.fillText('Testkarte 2: Foliendrucker', 110, 1500);
   const bits = binarize(c);
-  return applyCalibration(bits, calib).canvas;
+  // nur Lage/Größe/Drehung – Verbreitern würde die Kreuze nur dicker machen
+  return applyCalibration(bits, { ...calib, grow: 0 }).canvas;
 }
 
 /**
@@ -612,9 +623,15 @@ export function foilLayers(layers, w, h, sel) {
   };
   for (const l of [...layers].reverse()) {
     if (l.patchColumn) {
+      // wie drawLayers: eine Pixelspalte der bisherigen Maske über [x0, x1] strecken
       const pc = l.patchColumn;
-      const color = foilColor(sel, l.foil || 'frame');
-      if (color) { o.fillStyle = color; o.fillRect(pc.x0 * w, pc.y0 * h, (pc.x1 - pc.x0) * w, (pc.y1 - pc.y0) * h); }
+      const sy = Math.round(pc.y0 * h); const sh = Math.round((pc.y1 - pc.y0) * h);
+      const col = mkCanvas(1, sh);
+      col.getContext('2d').drawImage(out, Math.round(pc.sx * w), sy, 1, sh, 0, 0, 1, sh);
+      o.save();
+      o.imageSmoothingEnabled = false;
+      o.drawImage(col, 0, 0, 1, sh, Math.round(pc.x0 * w), sy, Math.round((pc.x1 - pc.x0) * w), sh);
+      o.restore();
       continue;
     }
     const b = l.bounds || { x: 0, y: 0, width: 1, height: 1 };

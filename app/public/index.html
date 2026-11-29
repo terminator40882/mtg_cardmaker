@@ -15,6 +15,11 @@
       <datalist id="suggestions"></datalist>
       <button type="submit">Suchen</button>
     </form>
+    <label class="switch" title="Folienmodus: zusätzlich ein Schwarz-Weiß-Bild für den Foliendrucker (schwarz = foliert)">
+      <input type="checkbox" id="foil-mode">
+      <span class="slider" aria-hidden="true"></span>
+      <span>Folie</span>
+    </label>
   </header>
 
   <main>
@@ -38,11 +43,61 @@
             <img id="orig" alt="Original auf Scryfall">
             <figcaption>Original (Scryfall)</figcaption>
           </figure>
+          <figure id="foil-fig" hidden>
+            <canvas id="foil" width="1500" height="2100"></canvas>
+            <figcaption id="foil-caption">Folie (schwarz = foliert)</figcaption>
+          </figure>
         </div>
         <p id="status" class="muted"></p>
       </div>
 
       <form class="options" id="options">
+        <fieldset id="foil-options" class="foil" hidden>
+          <legend>Folie</legend>
+          <p class="muted small">Schwarz = foliert. Das Bild hat 600 dpi und Kartengröße (63,5 × 88,9 mm); Artwork bleibt immer frei.</p>
+          <div class="sub">Flächen (angehakt = foliert)</div>
+          <div id="foil-areas" class="checks"></div>
+          <div class="sub">Text &amp; Symbole</div>
+          <div id="foil-elements" class="pairs"></div>
+          <label>Vorschau
+            <select id="foil-preview">
+              <option value="bw">Schwarz-Weiß (wie gedruckt, mit Kalibrierung)</option>
+              <option value="overlay">auf der Karte überlagert</option>
+            </select>
+          </label>
+          <button type="button" id="foil-reset" class="secondary">Auswahl zurücksetzen</button>
+          <details id="foil-calib">
+            <summary>Kalibrierung Foliendrucker</summary>
+            <div class="pairs calib">
+              <label>Versatz X (mm, + = rechts) <input type="number" id="cal-dx" step="0.05" value="0"></label>
+              <label>Versatz Y (mm, + = unten) <input type="number" id="cal-dy" step="0.05" value="0"></label>
+              <label>Skalierung X (%) <input type="number" id="cal-sx" step="0.01" value="100"></label>
+              <label>Skalierung Y (%) <input type="number" id="cal-sy" step="0.01" value="100"></label>
+              <label>Drehung (°, + = im Uhrzeigersinn) <input type="number" id="cal-rot" step="0.01" value="0"></label>
+              <label title="Gleicht Passungsfehler aus. Achtung: ausgesparte feine Schrift läuft dabei zu.">Folie verbreitern (mm, − = schmaler) <input type="number" id="cal-grow" step="0.05" value="0"></label>
+            </div>
+            <p class="muted small">So kalibrierst du: Testkarte 1 mit dem Farbdrucker drucken, dasselbe Blatt in den Foliendrucker
+              legen, Testkarte 2 drucken (und folieren). An jedem Messpunkt ablesen, wo die Mitte des Folienkreuzes auf dem
+              Raster liegt (mm, x nach rechts, y nach unten), eintragen und „Korrektur übernehmen“. Wiederholen, bis alle Werte
+              ≈ 0 sind. „Folie verbreitern“ überdeckt kleine Passungsfehler, lässt aber ausgesparte feine Schrift zulaufen.</p>
+            <div class="row">
+              <button type="button" id="cal-card-color" class="secondary">Testkarte 1 (Farbdrucker)</button>
+              <button type="button" id="cal-card-foil" class="secondary">Testkarte 2 (Foliendrucker)</button>
+            </div>
+            <div class="measure">
+              <span></span><span>x</span><span>y</span>
+              <span>Mitte</span><input type="number" id="m-cx" step="0.05" value="0"><input type="number" id="m-cy" step="0.05" value="0">
+              <span>Rechts</span><input type="number" id="m-rx" step="0.05" value="0"><input type="number" id="m-ry" step="0.05" value="0">
+              <span>Unten</span><input type="number" id="m-bx" step="0.05" value="0"><input type="number" id="m-by" step="0.05" value="0">
+            </div>
+            <div class="row">
+              <button type="button" id="cal-apply">Korrektur übernehmen</button>
+              <button type="button" id="cal-reset" class="secondary">Zurücksetzen</button>
+            </div>
+          </details>
+          <button type="button" id="foil-download">Folien-PNG herunterladen (600 dpi, 1 Bit)</button>
+          <button type="button" id="both-download" class="secondary">Farb- und Folien-PNG herunterladen</button>
+        </fieldset>
         <fieldset>
           <legend>Text</legend>
           <label><input type="checkbox" id="opt-printed" checked> Gedruckter Text dieses Drucks (MTGJSON) statt Oracle-Text</label>

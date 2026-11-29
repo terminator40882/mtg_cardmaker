@@ -1,5 +1,6 @@
 // Adventure-Layout: Textfeld als aufgeschlagenes Buch, links das Abenteuer
 // mit eigener Namens-/Typleiste, rechts der Text der Kreatur.
+import { foilCat } from './foil.js';
 import { layoutAll, place, drawText, drawFittedLine, drawSymbol, METRICS } from './textlayout.js';
 import { parseRules, parseFlavor, symbolsIn, smartQuotes } from './textparse.js';
 import { PALETTES } from './palettes.js';
@@ -23,6 +24,7 @@ export function drawAdventure(ctx, model, L, pal, symbols, keywords, exclude) {
 
   // Card-Conjurer-Rahmen enthält Buchrücken und Leisten des Abenteuers bereits
   const ccFrame = model.frameSource === 'cc';
+  const baseCat = foilCat(ctx, 'textbox');
   // Buchrücken
   if (!ccFrame) {
     ctx.save();
@@ -51,6 +53,7 @@ export function drawAdventure(ctx, model, L, pal, symbols, keywords, exclude) {
     ctx.fillRect(b.x, b.y, b.w, b.h);
     ctx.restore();
   }
+  foilCat(ctx, 'cost');
   const costCodes = symbolsIn(adv.mana_cost);
   const c = A.cost;
   let x = c.right - (costCodes.length * c.d + Math.max(0, costCodes.length - 1) * c.gap);
@@ -59,8 +62,10 @@ export function drawAdventure(ctx, model, L, pal, symbols, keywords, exclude) {
     drawSymbol(ctx, symbols, code, x, c.cy - c.d / 2, c.d, { ...c.shadow, color: 'rgba(0,0,0,0.9)' });
     x += c.d + c.gap;
   }
+  foilCat(ctx, 'name');
   drawFittedLine(ctx, smartQuotes(adv.name), A.nameText.family, A.nameText.cap, A.nameText.x, A.nameText.baseline,
     costLeft - A.nameText.x - 16, { color: '#fff' });
+  foilCat(ctx, 'typeline');
   drawFittedLine(ctx, adv.type_line, A.typeText.family, A.typeText.cap, A.typeText.x, A.typeText.baseline,
     A.typeText.right - A.typeText.x, { color: '#fff' });
 
@@ -81,7 +86,9 @@ export function drawAdventure(ctx, model, L, pal, symbols, keywords, exclude) {
     model._fitOk = okL && okR;
     if (opts.fontCap || (okL && okR)) break;
   }
+  foilCat(ctx, 'rules');
   if (pick.l) drawText(ctx, place(pick.l, A.left, {}), symbols, { flavorBar: opts.flavorBar !== false });
   if (pick.pr) drawText(ctx, pick.pr, symbols, { flavorBar: opts.flavorBar !== false });
+  foilCat(ctx, baseCat);
   return pick.cap;
 }

@@ -3,6 +3,10 @@ import { buildModel, renderCard, facesOf } from './render/render.js';
 import { setFontScales, setOriginalFonts } from './render/textlayout.js';
 import { forgetImage } from './render/assets.js';
 import * as customArt from './customart.js';
+import {
+  FOIL_AREAS, FOIL_ELEMENTS, FOIL_MODES, defaultFoilSelection, DEFAULT_CALIB, applyCalibration, foilPng,
+  colorTestCard, foilTestCard, correctCalibration, bwCanvasPng, canvasPngWithDpi,
+} from './render/foil.js';
 
 const $ = (id) => document.getElementById(id);
 const state = { prints: [], card: null, set: null, printId: null, rendering: null, pending: false };
@@ -151,6 +155,7 @@ function currentOptions(scale = 1) {
     matchColors: $('opt-matchcolors').checked,
     scanUrl: faceImage(state.card, face).png ? `/asset?u=${encodeURIComponent(faceImage(state.card, face).png)}` : null,
     scale,
+    foil: null,
   };
 }
 
@@ -170,8 +175,12 @@ function scheduleRender() {
   if (state.rendering) { state.pending = true; return; }
   state.rendering = (async () => {
     try {
-      const model = buildModel(state.card, state.set, currentOptions(1));
+      const o = currentOptions(1);
+      if (foil.enabled) o.foil = foil.sel;
+      const model = buildModel(state.card, state.set, o);
       await renderCard($('card'), model, await deps());
+      state.foilMask = model.foil || null;
+      drawFoilPreview();
       window.__lastModel = { layout: model.layout, textCap: model.textCap, frameSource: model.frameSource, layoutCopied: !!model.layoutCopied, printed: !!model.face?.printed, textVariant: model.textVariant || null, artAligned: !!model.artAligned };
       document.body.dataset.rendered = `${state.card.id}:${model.opts.face}:${++renderCount}`;
       $('status').textContent = model.textCap ? `Regeltext: Versalhöhe ${model.textCap.toFixed(2)} px${$('opt-size').value ? '' : ' (automatisch angepasst)'}${model.layoutCopied ? ' · Zeilenlayout vom Original übernommen' : ''}` : '';
@@ -206,24 +215,194 @@ function resetArt() {
   $('art-dy').value = 0;
 }
 
-$('download').addEventListener('click', async () => {
-  const btn = $('download');
+function saveBlob(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+const fileBase = (model) => `${model.face.name.replace(/[^\w\- ]+/g, '').trim() || 'card'} (${state.card.set.toUpperCase()} ${state.card.collector_number})`;
+
+async function downloadColor() {
+  const scale = Number($('opt-scale').value) || 1;
+  const canvas = document.createElement('canvas');
+  const model = buildModel(state.card, state.set, currentOptions(scale));
+  await renderCard(canvas, model, await deps());
+  const blob = await new Promise((r) => canvas.toBlob(r, 'image/png'));
+  saveBlob(blob, `${fileBase(model)}.png`);
+}
+
+/** Folien-PNG: frisch gerendert (600 dpi), mit Kalibrierung, 1 Bit je Pixel. */
+async function downloadFoil() {
+  const o = { ...currentOptions(1), foil: foil.sel };
+  const model = buildModel(state.card, state.set, o);
+  await renderCard(document.createElement('canvas'), model, await deps());
+  const blob = await foilPng(applyCalibration(model.foil, foil.calib));
+  saveBlob(blob, `${fileBase(model)} - Folie.png`);
+}
+
+async function busy(btn, fn) {
   btn.disabled = true;
+  try { await fn(); } catch (err) { console.error(err); $('status').textContent = `Fehler: ${err.message}`; } finally { btn.disabled = false; }
+}
+$('download').addEventListener('click', () => busy($('download'), downloadColor));
+$('foil-download').addEventListener('click', () => busy($('foil-download'), downloadFoil));
+$('both-download').addEventListener('click', () => busy($('both-download'), async () => { await downloadColor(); await downloadFoil(); }));
+
+// ---------- Folienmodus ----------
+const FOIL_KEY = 'mtg-cardmaker-foil-v1';
+const foil = loadFoilSettings();
+
+function loadFoilSettings() {
+  const def = { enabled: false, sel: defaultFoilSelection(), preview: 'bw', calib: { ...DEFAULT_CALIB } };
   try {
-    const scale = Number($('opt-scale').value) || 1;
-    const canvas = document.createElement('canvas');
-    const model = buildModel(state.card, state.set, currentOptions(scale));
-    await renderCard(canvas, model, await deps());
-    const blob = await new Promise((r) => canvas.toBlob(r, 'image/png'));
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `${model.face.name.replace(/[^\w\- ]+/g, '').trim() || 'card'} (${state.card.set.toUpperCase()} ${state.card.collector_number}).png`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  } finally {
-    btn.disabled = false;
-  }
+    const raw = JSON.parse(localStorage.getItem(FOIL_KEY) || 'null');
+    if (!raw) return def;
+    return {
+      enabled: !!raw.enabled,
+      sel: { areas: { ...def.sel.areas, ...(raw.sel?.areas || {}) }, elements: { ...def.sel.elements, ...(raw.sel?.elements || {}) } },
+      preview: raw.preview === 'overlay' ? 'overlay' : 'bw',
+      calib: { ...DEFAULT_CALIB, ...(raw.calib || {}) },
+    };
+  } catch { return def; }
+}
+function saveFoilSettings() {
+  try { localStorage.setItem(FOIL_KEY, JSON.stringify(foil)); } catch { /* egal */ }
+}
+
+function buildFoilControls() {
+  $('foil-areas').innerHTML = FOIL_AREAS.map((a) => `<label><input type="checkbox" data-area="${a.id}"${foil.sel.areas[a.id] ? ' checked' : ''}> ${escapeHtml(a.label)}</label>`).join('');
+  $('foil-elements').innerHTML = FOIL_ELEMENTS.map((e) => `<label>${escapeHtml(e.label)}
+    <select data-element="${e.id}">${FOIL_MODES.map((m) => `<option value="${m.id}"${foil.sel.elements[e.id] === m.id ? ' selected' : ''}>${m.label}</option>`).join('')}</select></label>`).join('');
+  $('foil-preview').value = foil.preview;
+  for (const k of Object.keys(DEFAULT_CALIB)) $(`cal-${k}`).value = foil.calib[k];
+}
+
+function applyFoilMode() {
+  $('foil-mode').checked = foil.enabled;
+  $('foil-options').hidden = !foil.enabled;
+  $('foil-fig').hidden = !foil.enabled;
+  document.body.classList.toggle('foil-on', foil.enabled);
+}
+
+$('foil-mode').addEventListener('change', () => {
+  foil.enabled = $('foil-mode').checked;
+  saveFoilSettings();
+  applyFoilMode();
+  if (state.card) scheduleRender();
 });
+$('foil-areas').addEventListener('change', (e) => {
+  const id = e.target.dataset.area;
+  if (!id) return;
+  foil.sel = { ...foil.sel, areas: { ...foil.sel.areas, [id]: e.target.checked } };
+  saveFoilSettings();
+  if (state.card) scheduleRender();
+});
+$('foil-elements').addEventListener('change', (e) => {
+  const id = e.target.dataset.element;
+  if (!id) return;
+  foil.sel = { ...foil.sel, elements: { ...foil.sel.elements, [id]: e.target.value } };
+  saveFoilSettings();
+  if (state.card) scheduleRender();
+});
+$('foil-reset').addEventListener('click', () => {
+  foil.sel = defaultFoilSelection();
+  saveFoilSettings();
+  buildFoilControls();
+  if (state.card) scheduleRender();
+});
+$('foil-preview').addEventListener('change', () => {
+  foil.preview = $('foil-preview').value;
+  saveFoilSettings();
+  drawFoilPreview();
+});
+
+function readCalib() {
+  const c = {};
+  for (const k of Object.keys(DEFAULT_CALIB)) {
+    const v = Number($(`cal-${k}`).value);
+    c[k] = Number.isFinite(v) ? v : DEFAULT_CALIB[k];
+  }
+  if (c.sx <= 0) c.sx = 100;
+  if (c.sy <= 0) c.sy = 100;
+  return c;
+}
+let calibTimer;
+for (const k of Object.keys(DEFAULT_CALIB)) {
+  $(`cal-${k}`).addEventListener('input', () => {
+    foil.calib = readCalib();
+    saveFoilSettings();
+    clearTimeout(calibTimer);
+    calibTimer = setTimeout(drawFoilPreview, 250);
+  });
+}
+$('cal-reset').addEventListener('click', () => {
+  foil.calib = { ...DEFAULT_CALIB };
+  saveFoilSettings();
+  buildFoilControls();
+  drawFoilPreview();
+});
+$('cal-apply').addEventListener('click', () => {
+  const m = {};
+  for (const k of ['cx', 'cy', 'rx', 'ry', 'bx', 'by']) m[k] = Number($(`m-${k}`).value) || 0;
+  foil.calib = correctCalibration(foil.calib, m);
+  saveFoilSettings();
+  buildFoilControls();
+  for (const k of ['cx', 'cy', 'rx', 'ry', 'bx', 'by']) $(`m-${k}`).value = 0;
+  drawFoilPreview();
+});
+$('cal-card-color').addEventListener('click', () => busy($('cal-card-color'), async () => {
+  saveBlob(await canvasPngWithDpi(colorTestCard()), 'Testkarte 1 - Farbdrucker.png');
+}));
+$('cal-card-foil').addEventListener('click', () => busy($('cal-card-foil'), async () => {
+  saveBlob(await bwCanvasPng(foilTestCard(foil.calib)), 'Testkarte 2 - Foliendrucker.png');
+}));
+
+/** Vorschau: Schwarz-Weiß wie gedruckt (mit Kalibrierung) oder silbern über der Karte. */
+function drawFoilPreview() {
+  if (!foil.enabled) return;
+  const cv = $('foil');
+  const x = cv.getContext('2d');
+  const mask = state.foilMask;
+  cv.width = 1500; cv.height = 2100;
+  x.fillStyle = '#fff';
+  x.fillRect(0, 0, cv.width, cv.height);
+  if (!mask) { $('foil-caption').textContent = 'Folie (noch keine Maske)'; return; }
+  if (foil.preview === 'overlay') {
+    x.drawImage($('card'), 0, 0, cv.width, cv.height);
+    x.drawImage(foilOverlay(mask), 0, 0);
+    $('foil-caption').textContent = 'Folie über der Karte (silbern = foliert)';
+  } else {
+    x.drawImage(applyCalibration(mask, foil.calib).canvas, 0, 0);
+    const pct = (100 * mask.bits.reduce((a, b) => a + b, 0) / mask.bits.length).toFixed(1);
+    $('foil-caption').textContent = `Folie (schwarz = foliert · ${pct} % der Fläche)`;
+  }
+}
+
+let overlayCache = null;
+function foilOverlay(mask) {
+  if (overlayCache?.mask === mask) return overlayCache.canvas;
+  const { w, h, bits } = mask;
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const x = c.getContext('2d');
+  const img = x.createImageData(w, h);
+  for (let p = 0; p < bits.length; p++) img.data[p * 4 + 3] = bits[p] ? 255 : 0;
+  x.putImageData(img, 0, 0);
+  // silbriger Verlauf als Folien-Andeutung
+  x.globalCompositeOperation = 'source-in';
+  const g = x.createLinearGradient(0, 0, w, h);
+  ['#8e9399', '#f4f6f8', '#a9afb5', '#ffffff', '#8c9197', '#e9ecef'].forEach((col, i, a) => g.addColorStop(i / (a.length - 1), col));
+  x.globalAlpha = 0.85;
+  x.fillStyle = g;
+  x.fillRect(0, 0, w, h);
+  overlayCache = { mask, canvas: c };
+  return c;
+}
+
+buildFoilControls();
+applyFoilMode();
 
 // ---------- Artwork: Original herunterladen, eigenes (upscaltes) Artwork verwenden ----------
 function cardFileName() {

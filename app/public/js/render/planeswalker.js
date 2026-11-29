@@ -1,5 +1,6 @@
 // Planeswalker-Rahmen (ab 2015): Fähigkeiten in Zeilen mit Loyalitäts-Symbolen,
 // halbtransparentes Textfeld über dem hohen Artwork, Loyalitäts-Schild.
+import { foilCat } from './foil.js';
 import { layoutAll, drawText, drawFittedLine, sizeForCap, METRICS } from './textlayout.js';
 import { roundRect } from './frames.js';
 import { hexToRgb } from './textures.js';
@@ -77,9 +78,14 @@ function drawCcRows(ctx, pw, L) {
 }
 
 export function drawPlaneswalkerText(ctx, pw, L, pal, symbols) {
+  const prevCat = foilCat(ctx, 'textbox');
+  try { drawPwText(ctx, pw, L, pal, symbols); } finally { foilCat(ctx, prevCat); }
+}
+function drawPwText(ctx, pw, L, pal, symbols) {
   if (ccIcons) {
     drawCcRows(ctx, pw, L);
     for (const r of pw.rows) {
+      foilCat(ctx, 'rules');
       drawText(ctx, r.lay, symbols);
       if (r.para.loyalty) {
         const lines = r.lay.blocks[0].lines;
@@ -142,6 +148,7 @@ export function drawPlaneswalkerText(ctx, pw, L, pal, symbols) {
     ctx.restore();
   }
   for (const r of pw.rows) {
+    foilCat(ctx, 'rules');
     drawText(ctx, r.lay, symbols);
     if (r.para.loyalty) {
       const cy = centerOf(r);
@@ -195,6 +202,10 @@ function drawCcLoyaltyCost(ctx, cost, kind, cy, W = 1500, H = 2100) {
 }
 
 export function drawLoyaltyCost(ctx, cost, cx, cy) {
+  const prevCat = foilCat(ctx, 'icons');
+  try { drawLoyaltyCostInner(ctx, cost, cx, cy); } finally { foilCat(ctx, prevCat); }
+}
+function drawLoyaltyCostInner(ctx, cost, cx, cy) {
   const kind = cost.startsWith('+') ? 'up' : (cost.startsWith('−') || cost.startsWith('-')) ? 'down' : 'flat';
   if (ccIcons) { drawCcLoyaltyCost(ctx, cost, kind, cy); return; }
   const w = cost.length > 2 ? 126 : 104;
@@ -219,11 +230,16 @@ export function drawLoyaltyCost(ctx, cost, cx, cy) {
 }
 
 export function drawLoyaltyShield(ctx, value, S) {
+  const prevCat = foilCat(ctx, 'ptbox');
+  try { drawShieldInner(ctx, value, S); } finally { foilCat(ctx, prevCat); }
+}
+function drawShieldInner(ctx, value, S) {
   const { cx, cy, w, h } = S;
   // Card-Conjurer-Rahmen enthalten das Schild bereits (Maske "Loyalty") -> nur die Zahl
   if (ccIcons) {
     // Textfeld "Loyalty" aus packPlaneswalkerRegular: x 0,806 + 0,14/2, y 0,902 + 0,0372/2 (Mitte des Schilds)
     const tx = (0.806 + 0.07) * 1500; const ty = (0.902 + 0.0186) * 2100;
+    foilCat(ctx, 'pt');
     drawFittedLine(ctx, String(value), 'CMTitle', S.cap, tx, ty + S.cap / 2, w - 50, { align: 'center', color: '#fff' });
     return;
   }
@@ -257,5 +273,6 @@ export function drawLoyaltyShield(ctx, value, S) {
   ctx.fillStyle = '#1c1c1d';
   ctx.fill();
   ctx.restore();
+  foilCat(ctx, 'pt');
   drawFittedLine(ctx, String(value), 'CMTitle', S.cap, cx, cy + S.cap * 0.42, w - 50, { align: 'center', color: '#fff' });
 }

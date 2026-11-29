@@ -1,6 +1,7 @@
 // Markierungen doppelseitiger Karten (M15-Rahmen):
 // Transform: Kreis-Symbol (Sonne/Mond …) vor dem Namen,
 // Modal DFC: Linsen-Symbol mit Dreieck und Lasche unten links mit Infos zur Rückseite.
+import { foilCat } from './foil.js';
 import { drawFittedLine, drawSymbol, sizeForCap } from './textlayout.js';
 import { symbolsIn } from './textparse.js';
 import { PALETTES, frameColors } from './palettes.js';
@@ -126,7 +127,11 @@ export function drawMdfcTab(ctx, other, back, symbols, colorIdentity = [], { cc 
   const x0 = 50;
   const x1 = 690;
   // Card-Conjurer-Rahmen enthalten die Lasche samt Pfeil (Maske "Flipside") -> nur die Texte
-  if (!cc) drawTabShape(ctx, other, back, colorIdentity, x0, x1, y, h);
+  if (!cc) {
+    const prev = foilCat(ctx, 'frame');
+    drawTabShape(ctx, other, back, colorIdentity, x0, x1, y, h);
+    foilCat(ctx, prev);
+  }
   drawTabText(ctx, other, symbols, x0, x1, y, h);
 }
 

@@ -45,6 +45,34 @@ Danach im Browser: <http://localhost:8080> (Direktlink: `http://localhost:8080/?
 - **Optionen**: Flavortext an/aus, Reminder-Text an/aus, feste Schriftgröße, Artwork zoomen/verschieben,
   Fußzeilentext, PNG-Export in 1500×2100 (600 dpi) oder 2010×2814 (≈800 dpi).
 
+### Folienmodus (zweiter Drucker)
+
+Schalter **„Folie“** oben rechts: Zusätzlich zur Karte entsteht ein **Schwarz-Weiß-Bild für einen zweiten Drucker**.
+Schwarz bedeutet foliert. Das Farbbild bleibt unverändert.
+
+- **Flächen** (Checkboxen, angehakt = foliert): äußerer Rand, Rahmen, Zierlinien, Titelleiste, Typleiste, Textfeld,
+  P/T- bzw. Loyalitätsbox, Legendary-Krone, Kontur ums Artwork, Holo-Stempel.
+  Standard ist ein typischer Foil-Frame: Rahmen, Leisten, Zierlinien, P/T-Box, Krone, Kontur und Stempel sind foliert,
+  Textfeld und äußerer Rand nicht.
+- **Text & Symbole** (Kartenname, Manakosten, Typzeile, Set-Symbol, Regel-/Flavortext, P/T, Sammlerinfo, Wasserzeichen,
+  sonstige Symbole) haben je drei Möglichkeiten:
+  - *ausgespart*: bleibt weiß, der Farbdruck ist sichtbar
+  - *wie Untergrund*: Die Fläche darunter entscheidet, z. B. Titelleiste samt Schrift foliert.
+  - *foliert*: schwarz
+- **Artwork** ist nie foliert. Es gilt immer, was auf der fertigen Karte obenauf liegt.
+- **Ausgabe**: 1-Bit-PNG mit 1500 × 2100 Pixeln und 600 dpi (pHYs), also genau Kartengröße 63,5 × 88,9 mm.
+  Es enthält nur reines Schwarz und Weiß. Die Auswahl bleibt im Browser gespeichert.
+- **Vorschau**: wahlweise als Schwarz-Weiß-Bild wie gedruckt (mit Kalibrierung) oder silbern über der Karte.
+- **Kalibrierung des Foliendruckers**: Versatz X/Y (mm), Skalierung X/Y (%), Drehung (°) und Verbreitern bzw.
+  Verschmälern der Folie (mm). Testkarte 1 mit dem Farbdrucker drucken, dann Testkarte 2 mit dem Foliendrucker
+  auf dasselbe Blatt. An den Messpunkten Mitte, Rechts und Unten liest man ab, wo das Folienkreuz auf dem Raster
+  liegt (0,5-mm-Linien). „Korrektur übernehmen“ rechnet daraus Versatz, Skalierung und Drehung nach.
+  Wiederholen, bis alle Messwerte ≈ 0 sind.
+
+Technisch zeichnet ein Stellvertreter-Kontext jede Zeichenoperation des Renderers zusätzlich als Silhouette in die
+Maske (`js/render/foil.js`). Jedes Bauteil gehört zu einer Kategorie. Card-Conjurer-Ebenen werden über ihre
+Bereichsmasken zugeordnet, ganze Rahmenbilder ohne eigene Maske über Rechtecke aus dem Layout.
+
 ## Architektur
 
 ```

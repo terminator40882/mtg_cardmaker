@@ -2,6 +2,7 @@
 // Gemeinsames Prinzip: der Text besteht aus Abschnitten; es wird die größte
 // Schrift gesucht, mit der alle Abschnitte samt Mindestabstand passen, und der
 // übrige Platz gleichmäßig verteilt (wie bei gedruckten Karten).
+import { foilCat } from './foil.js';
 import { layoutAll, place, drawText, drawFittedLine, drawSymbol, METRICS, sizeForCap } from './textlayout.js';
 import { parseRules } from './textparse.js';
 import { darken, lighten, hexToRgb } from './textures.js';
@@ -116,6 +117,7 @@ export function drawSagaText(ctx, model, L, pal, symbols, keywords) {
   };
 
   // Kapitel-Leiste (Pfeil) links über die ganze Spalte – im Card-Conjurer-Rahmen schon enthalten
+  const baseCat = foilCat(ctx, 'textbox');
   if (!ccImg) {
     const top = L.box.y + 8;
     const bottom = L.box.y + L.box.h - 10;
@@ -150,7 +152,9 @@ export function drawSagaText(ctx, model, L, pal, symbols, keywords) {
       ctx.stroke();
       ctx.restore();
     }
+    foilCat(ctx, 'rules');
     if (r.lay) drawText(ctx, r.lay, symbols);
+    foilCat(ctx, 'icons');
     if (r.section.kind === 'chapter') {
       const n = r.section.numerals.length;
       const cy = r.lay ? textCenter(r.lay) : (r.top + r.bottom) / 2;
@@ -160,7 +164,9 @@ export function drawSagaText(ctx, model, L, pal, symbols, keywords) {
         drawChapterMarker(ctx, num, L.saga.markerX, cy + (k - (n - 1) / 2) * step, pal);
       });
     }
+    foilCat(ctx, 'textbox');
   });
+  foilCat(ctx, baseCat);
   return res.cap;
 }
 
@@ -258,11 +264,14 @@ export function drawClassText(ctx, model, L, pal, symbols, keywords) {
     model._fitOk = !overflow && y <= L.box.y + L.box.h;
     if (opts.fontCap || (!overflow && y <= L.box.y + L.box.h)) break;
   }
+  const baseCat = foilCat(ctx, 'textbox');
   for (const f of flow) {
+    foilCat(ctx, 'textbox');
     if (f.bar) drawLevelBar(ctx, f.bar, L.box.x, f.y, L.box.w, L.classBar.h, pal, symbols);
     else if (f.divider) divider(ctx, L.text.x, f.y, L.text.w);
-    else drawText(ctx, f.lay, symbols);
+    else { foilCat(ctx, 'rules'); drawText(ctx, f.lay, symbols); }
   }
+  foilCat(ctx, baseCat);
   return cap;
 }
 
@@ -306,6 +315,7 @@ function drawLevelBar(ctx, header, x, y, w, h, pal, symbols) {
 }
 
 function drawLevelText(ctx, header, x, y, w, h, symbols) {
+  foilCat(ctx, 'icons');
   // Kosten links, "Level N" rechts
   const d = 38;
   const codes = header.cost.match(/\{[^}]+\}/g) || [];

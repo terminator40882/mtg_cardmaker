@@ -2,6 +2,7 @@
 // halbtransparentes Textfeld über dem hohen Artwork, Loyalitäts-Schild.
 import { layoutAll, drawText, drawFittedLine, sizeForCap, METRICS } from './textlayout.js';
 import { roundRect } from './frames.js';
+import { foilPart } from './foil.js';
 import { hexToRgb } from './textures.js';
 
 const rgba = (hex, a) => `rgba(${hexToRgb(hex).join(',')},${a})`;
@@ -78,7 +79,8 @@ function drawCcRows(ctx, pw, L) {
 
 export function drawPlaneswalkerText(ctx, pw, L, pal, symbols) {
   if (ccIcons) {
-    drawCcRows(ctx, pw, L);
+    // Zeilen-Hintergründe gehören zum Textfeld (Folie wie das Textfeld, nicht ausgespart)
+    foilPart(ctx, 'rules', (x) => drawCcRows(x, pw, L));
     for (const r of pw.rows) {
       drawText(ctx, r.lay, symbols);
       if (r.para.loyalty) {
@@ -96,32 +98,34 @@ export function drawPlaneswalkerText(ctx, pw, L, pal, symbols) {
   }
   const b = L.pwBox;
   // halbtransparentes Textfeld; nur die Ecke oben links ist abgerundet
-  const shape = () => { ctx.beginPath(); roundRect(ctx, b.x, b.y, b.w + 80, b.h + 80, b.r); };
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(b.x - 10, b.y - 10, b.w + 10, b.h + 10);
-  ctx.clip();
-  shape();
-  ctx.fillStyle = rgba(pal.box, 0.62);
-  ctx.fill();
-  shape();
-  ctx.clip();
-  pw.rows.forEach((r, i) => {
-    if (i % 2 === 0) {
-      ctx.fillStyle = rgba(pal.box, 0.5);
-      ctx.fillRect(b.x, r.top, b.w, r.bottom - r.top);
-    }
+  foilPart(ctx, 'rules', (ctx) => {
+    const shape = () => { ctx.beginPath(); roundRect(ctx, b.x, b.y, b.w + 80, b.h + 80, b.r); };
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(b.x - 10, b.y - 10, b.w + 10, b.h + 10);
+    ctx.clip();
+    shape();
+    ctx.fillStyle = rgba(pal.box, 0.62);
+    ctx.fill();
+    shape();
+    ctx.clip();
+    pw.rows.forEach((r, i) => {
+      if (i % 2 === 0) {
+        ctx.fillStyle = rgba(pal.box, 0.5);
+        ctx.fillRect(b.x, r.top, b.w, r.bottom - r.top);
+      }
+    });
+    ctx.restore();
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(b.x - 10, b.y - 10, b.w + 10, b.h + 10);
+    ctx.clip();
+    shape();
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = 'rgba(20,20,20,0.85)';
+    ctx.stroke();
+    ctx.restore();
   });
-  ctx.restore();
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(b.x - 10, b.y - 10, b.w + 10, b.h + 10);
-  ctx.clip();
-  shape();
-  ctx.lineWidth = 5;
-  ctx.strokeStyle = 'rgba(20,20,20,0.85)';
-  ctx.stroke();
-  ctx.restore();
 
   // Verbindungslinie zwischen den Loyalitäts-Symbolen
   const withCost = pw.rows.filter((r) => r.para.loyalty);

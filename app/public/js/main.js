@@ -1,6 +1,7 @@
 import * as api from './api.js';
 import { buildModel, renderCard, facesOf } from './render/render.js';
 import { setFontScales, setOriginalFonts } from './render/textlayout.js';
+import { FOIL_PARTS, FOIL_DEFAULT } from './render/foil.js';
 
 const $ = (id) => document.getElementById(id);
 const state = { prints: [], card: null, set: null, printId: null, rendering: null, pending: false };
@@ -138,9 +139,63 @@ function currentOptions(scale = 1) {
     copyLayout: $('opt-copylayout').checked,
     matchColors: $('opt-matchcolors').checked,
     scanUrl: faceImage(state.card, face).png ? `/asset?u=${encodeURIComponent(faceImage(state.card, face).png)}` : null,
+    foil: foil.on ? { parts: [...foil.parts] } : null,
     scale,
   };
 }
+
+// ---------- Folie: Schalter oben, Auswahl der Teile (im Browser gemerkt) ----------
+const FOIL_KEY = 'mtg-cardmaker.foil';
+const foil = (() => {
+  const known = new Set(FOIL_PARTS.map((p) => p.key));
+  try {
+    const s = JSON.parse(localStorage.getItem(FOIL_KEY) || 'null');
+    if (s && Array.isArray(s.parts)) return { on: !!s.on, parts: new Set(s.parts.filter((k) => known.has(k))) };
+  } catch { /* kein Speicher verfügbar */ }
+  return { on: false, parts: new Set(FOIL_DEFAULT) };
+})();
+function saveFoil() {
+  try { localStorage.setItem(FOIL_KEY, JSON.stringify({ on: foil.on, parts: [...foil.parts] })); } catch { /* egal */ }
+}
+for (const p of FOIL_PARTS) {
+  const label = document.createElement('label');
+  label.dataset.part = p.key;
+  label.innerHTML = `<input type="checkbox" data-foil="${p.key}"> ${escapeHtml(p.label)}`;
+  $(p.group === 'frame' ? 'foil-frame' : 'foil-ink').append(label);
+}
+function syncFoilUi() {
+  $('foil-on').checked = foil.on;
+  $('foil-box').hidden = !foil.on;
+  $('foil-fig').hidden = !foil.on;
+  $('download-foil').hidden = !foil.on;
+  document.querySelectorAll('[data-foil]').forEach((el) => { el.checked = foil.parts.has(el.dataset.foil); });
+}
+/** Teile, die es auf der aktuellen Karte nicht gibt, ausgrauen (bleiben wählbar). */
+function markFoilAvailability(available) {
+  const set = new Set(available || []);
+  document.querySelectorAll('#foil-box label[data-part]').forEach((el) => {
+    const na = !!available && !set.has(el.dataset.part);
+    el.classList.toggle('na', na);
+    el.title = na ? 'Auf dieser Karte nicht vorhanden' : '';
+  });
+}
+$('foil-on').addEventListener('change', () => {
+  foil.on = $('foil-on').checked;
+  saveFoil(); syncFoilUi();
+  if (state.card) scheduleRender();
+});
+$('foil-box').addEventListener('change', (e) => {
+  const k = e.target.dataset?.foil;
+  if (!k) return;
+  if (e.target.checked) foil.parts.add(k); else foil.parts.delete(k);
+  saveFoil();
+  scheduleRender();
+});
+const setFoilParts = (keys) => { foil.parts = new Set(keys); saveFoil(); syncFoilUi(); if (state.card) scheduleRender(); };
+$('foil-all').addEventListener('click', () => setFoilParts(FOIL_PARTS.map((p) => p.key)));
+$('foil-none').addEventListener('click', () => setFoilParts([]));
+$('foil-default').addEventListener('click', () => setFoilParts(FOIL_DEFAULT));
+syncFoilUi();
 
 let fontsReady = null;
 async function deps() {
@@ -160,6 +215,13 @@ function scheduleRender() {
     try {
       const model = buildModel(state.card, state.set, currentOptions(1));
       await renderCard($('card'), model, await deps());
+      if (model.foilCanvas) {
+        const fc = $('foil');
+        fc.width = model.foilCanvas.width;
+        fc.height = model.foilCanvas.height;
+        fc.getContext('2d').drawImage(model.foilCanvas, 0, 0);
+        markFoilAvailability(model.foilParts);
+      }
       window.__lastModel = { layout: model.layout, textCap: model.textCap, frameSource: model.frameSource, layoutCopied: !!model.layoutCopied, printed: !!model.face?.printed, textVariant: model.textVariant || null, artAligned: !!model.artAligned };
       document.body.dataset.rendered = `${state.card.id}:${model.opts.face}:${++renderCount}`;
       $('status').textContent = model.textCap ? `Regeltext: Versalhöhe ${model.textCap.toFixed(2)} px${$('opt-size').value ? '' : ' (automatisch angepasst)'}${model.layoutCopied ? ' · Zeilenlayout vom Original übernommen' : ''}` : '';
@@ -187,20 +249,45 @@ function resetArt() {
   $('art-dy').value = 0;
 }
 
+const fileBase = (model) => `${model.face.name.replace(/[^\w\- ]+/g, '').trim() || 'card'} (${state.card.set.toUpperCase()} ${state.card.collector_number})`;
+const pngBlob = (c) => (c.convertToBlob ? c.convertToBlob({ type: 'image/png' }) : new Promise((r) => c.toBlob(r, 'image/png')));
+function saveBlob(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+/** Rendert in Export-Auflösung; withFoil: Karte ohne/mit Folien-Maske. */
+async function exportRender(withFoil) {
+  const scale = Number($('opt-scale').value) || 1;
+  const canvas = document.createElement('canvas');
+  const o = currentOptions(scale);
+  if (!withFoil) o.foil = null;
+  const model = buildModel(state.card, state.set, o);
+  await renderCard(canvas, model, await deps());
+  return { canvas, model };
+}
+
 $('download').addEventListener('click', async () => {
   const btn = $('download');
   btn.disabled = true;
   try {
-    const scale = Number($('opt-scale').value) || 1;
-    const canvas = document.createElement('canvas');
-    const model = buildModel(state.card, state.set, currentOptions(scale));
-    await renderCard(canvas, model, await deps());
-    const blob = await new Promise((r) => canvas.toBlob(r, 'image/png'));
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `${model.face.name.replace(/[^\w\- ]+/g, '').trim() || 'card'} (${state.card.set.toUpperCase()} ${state.card.collector_number}).png`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    const { canvas, model } = await exportRender(false);
+    saveBlob(await pngBlob(canvas), `${fileBase(model)}.png`);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+// Folien-Maske: gleiche Auflösung und Lage wie die Karten-PNG
+$('download-foil').addEventListener('click', async () => {
+  const btn = $('download-foil');
+  btn.disabled = true;
+  try {
+    const { model } = await exportRender(true);
+    if (model.foilCanvas) saveBlob(await pngBlob(model.foilCanvas), `${fileBase(model)}_foil.png`);
   } finally {
     btn.disabled = false;
   }

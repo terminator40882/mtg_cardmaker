@@ -37,6 +37,16 @@ Danach im Browser: <http://localhost:8080> (Direktlink: `http://localhost:8080/?
   - Mana-Symbole im Text, kursive Fähigkeitswörter/Reminder-Texte, typografische Anführungszeichen.
 - **Optionen**: Flavortext an/aus, Reminder-Text an/aus, feste Schriftgröße, Artwork zoomen/verschieben,
   Fußzeilentext, PNG-Export in 1500×2100 (600 dpi) oder 2010×2814 (≈800 dpi).
+- **Folierte Karte** (Schalter oben rechts): erzeugt zusätzlich eine **Folien-Maske** – ein reines
+  Schwarz-Weiß-Bild, deckungsgleich zur Karte und in derselben Auflösung (schwarz = foliert).
+  Vorschau neben dem Nachbau, Download über „Folien-Maske herunterladen“ (`… _foil.png`). Im Kasten „Folie“
+  wird per Checkbox gewählt, was foliert wird; die Auswahl merkt sich der Browser:
+  - Rahmenbereiche: Rand, Rahmen, Kontur (Pinline), Titelleiste, Typleiste, Textfeld, P/T-Box, Legendary-Krone,
+    Holo-Stempel. Teile, die es auf der aktuellen Karte nicht gibt, werden ausgegraut (1993er-Rahmen: nur Rand
+    und Rahmen; per Code gezeichnete Rahmen: Rand und Rahmen).
+  - Text & Symbole: Name, Manakosten, Typzeile, Set-Symbol, Wasserzeichen & Flavor-Trennlinie – angehakt
+    schwarz (foliert), sonst auf folierter Fläche ausgespart.
+  - Immer unfoliert: Artwork, Regel-/Fähigkeitstext, P/T-Zahl, Künstler, Sammlerinfo und Fußzeile.
 
 ## Architektur
 
@@ -116,6 +126,13 @@ Bereich aus; pro Karte entsteht ein Bild Nachbau | Original | Differenz.
 
 Alle Abhängigkeiten liegen lokal im Image. Der Browser spricht nur mit dem lokalen Server;
 dieser lädt Kartendaten, Artworks und Symbole von Scryfall und cached sie im Volume `cardmaker-data`.
+
+**Folien-Maske:** entsteht im selben Durchgang wie die Karte (`js/render/foil.js`). Jede Card-Conjurer-Ebene wird
+über ihre Maske einem Rahmenbereich zugeordnet (`layerRegion` in `cc.js`); Text und Symbole werden auf ein
+Hilfs-Canvas gezeichnet und von dort auf die Karte übertragen (die Karte bleibt pixelgleich). In Zeichenreihenfolge
+deckt jedes Element mit seiner Deckkraft ab, was darunter liegt – schwarz, wenn sein Teil angehakt ist, sonst weiß.
+Zum Schluss wird bei 50 % Deckkraft hart in Schwarz/Weiß getrennt; außerhalb der abgerundeten Kartenecken ist die
+Maske weiß.
 
 Für den geplanten Upscaling-Schritt ist `GET /api/art/:id` der Einhängepunkt.
 

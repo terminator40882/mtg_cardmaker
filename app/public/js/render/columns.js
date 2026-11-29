@@ -2,6 +2,7 @@
 // Gemeinsames Prinzip: der Text besteht aus Abschnitten; es wird die größte
 // Schrift gesucht, mit der alle Abschnitte samt Mindestabstand passen, und der
 // übrige Platz gleichmäßig verteilt (wie bei gedruckten Karten).
+import { foilPart } from './foil.js';
 import { layoutAll, place, drawText, drawFittedLine, drawSymbol, METRICS, sizeForCap } from './textlayout.js';
 import { parseRules } from './textparse.js';
 import { darken, lighten, hexToRgb } from './textures.js';
@@ -116,7 +117,7 @@ export function drawSagaText(ctx, model, L, pal, symbols, keywords) {
   };
 
   // Kapitel-Leiste (Pfeil) links über die ganze Spalte – im Card-Conjurer-Rahmen schon enthalten
-  if (!ccImg) {
+  if (!ccImg) foilPart(ctx, 'rules', (ctx) => {
     const top = L.box.y + 8;
     const bottom = L.box.y + L.box.h - 10;
     const x = L.saga.trackX;
@@ -134,12 +135,12 @@ export function drawSagaText(ctx, model, L, pal, symbols, keywords) {
     ctx.strokeStyle = rgba('#000000', 0.35);
     ctx.stroke();
     ctx.restore();
-  }
+  });
   res.rows.forEach((r, i) => {
     // Trennlinien zwischen den Abschnitten
     if (i > 0 && ccImg?.sagaDivider) {
       // Card Conjurer: sagaDivider.png ab x = 0,1 · Breite, Breite 0,3947, Höhe 0,0029 (mittig auf der Grenze)
-      ctx.drawImage(ccImg.sagaDivider, 0.1 * L.W, r.top - 0.0029 * L.H / 2, 0.3947 * L.W, 0.0029 * L.H);
+      foilPart(ctx, 'rules', (x) => x.drawImage(ccImg.sagaDivider, 0.1 * L.W, r.top - 0.0029 * L.H / 2, 0.3947 * L.W, 0.0029 * L.H));
     } else if (i > 0) {
       ctx.save();
       ctx.strokeStyle = rgba('#000000', 0.28);
@@ -281,10 +282,11 @@ function divider(ctx, x, y, w) {
 function drawLevelBar(ctx, header, x, y, w, h, pal, symbols) {
   if (ccImg?.classHeader) {
     // Card Conjurer: class/header.png über x = 0,5014, Breite 0,422 der Karte
-    ctx.drawImage(ccImg.classHeader, 0.5014 * 1500, y, 0.422 * 1500, h);
+    foilPart(ctx, 'rules', (x) => x.drawImage(ccImg.classHeader, 0.5014 * 1500, y, 0.422 * 1500, h));
     drawLevelText(ctx, header, x, y, w, h, symbols);
     return;
   }
+  foilPart(ctx, 'rules', (ctx) => {
   ctx.save();
   ctx.fillStyle = darken(pal.box, 0.07);
   ctx.fillRect(x, y, w, h);
@@ -302,6 +304,7 @@ function drawLevelBar(ctx, header, x, y, w, h, pal, symbols) {
   ctx.lineTo(x + w, y + h);
   ctx.stroke();
   ctx.restore();
+  });
   drawLevelText(ctx, header, x, y, w, h, symbols);
 }
 

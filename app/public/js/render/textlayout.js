@@ -1,3 +1,4 @@
+import { foilPart } from './foil.js';
 // Satz-Engine für den Regeltext: Zeilenumbruch, automatische Schriftgröße
 // (größte Größe, die passt), vertikale Zentrierung wie auf echten Karten,
 // Mana-Symbole im Fließtext und Flavor-Trennlinie.
@@ -227,7 +228,7 @@ export function drawText(ctx, lay, symbols, opts = {}) {
     if (block.flavorBarY != null && opts.flavorBar !== false) {
       ctx.save();
       ctx.shadowColor = 'transparent';
-      drawFlavorBar(ctx, box.x, block.flavorBarY + offset, box.w, cap, light);
+      foilPart(ctx, 'watermark', (x) => drawFlavorBar(x, box.x, block.flavorBarY + offset, box.w, cap, light), { boost: 3 });
       ctx.restore();
     }
     for (const line of block.lines) {

@@ -15,6 +15,9 @@
       <datalist id="suggestions"></datalist>
       <button type="submit">Suchen</button>
     </form>
+    <label class="switch" title="Zusätzlich eine Schwarz-Weiß-Maske für die Folierung erzeugen (schwarz = foliert)">
+      <input type="checkbox" id="foil-on"> <span class="track"></span> Folierte Karte
+    </label>
   </header>
 
   <main>
@@ -38,11 +41,29 @@
             <img id="orig" alt="Original auf Scryfall">
             <figcaption>Original (Scryfall)</figcaption>
           </figure>
+          <figure id="foil-fig" hidden>
+            <canvas id="foil" class="mask" width="1500" height="2100"></canvas>
+            <figcaption>Folien-Maske (schwarz = foliert)</figcaption>
+          </figure>
         </div>
         <p id="status" class="muted"></p>
       </div>
 
       <form class="options" id="options">
+        <fieldset id="foil-box" hidden>
+          <legend>Folie</legend>
+          <p class="muted small">Angehakt = schwarz = foliert. Ausgegraute Teile gibt es auf dieser Karte nicht.</p>
+          <div class="sub">Rahmenbereiche</div>
+          <div id="foil-frame"></div>
+          <div class="sub">Text &amp; Symbole (sonst ausgespart)</div>
+          <div id="foil-ink"></div>
+          <p class="muted small">Artwork, Regeltext, P/T-Zahl und Sammlerinfo bleiben immer unfoliert.</p>
+          <div class="row">
+            <button type="button" id="foil-all" class="secondary">alle</button>
+            <button type="button" id="foil-none" class="secondary">keine</button>
+            <button type="button" id="foil-default" class="secondary">Standard</button>
+          </div>
+        </fieldset>
         <fieldset>
           <legend>Text</legend>
           <label><input type="checkbox" id="opt-printed" checked> Gedruckter Text dieses Drucks (MTGJSON) statt Oracle-Text</label>
@@ -109,6 +130,7 @@
             </select>
           </label>
           <button type="button" id="download">PNG herunterladen</button>
+          <button type="button" id="download-foil" hidden>Folien-Maske herunterladen</button>
         </fieldset>
         <p class="muted small" id="font-info"></p>
         <p class="muted small" id="cc-info"></p>

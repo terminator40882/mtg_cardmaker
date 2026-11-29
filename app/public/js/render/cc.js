@@ -545,44 +545,11 @@ export function drawLayers(ctx, layers, W, H, scale, { borderColor } = {}) {
     tx.imageSmoothingQuality = 'high';
     for (const l of [...layers].reverse()) {
       if (l.patchColumn) {
-        // eine Pixelspalte des bisher zusammengesetzten Rahmens über [x0, x1] strecken
-        const pc = l.patchColumn;
-        const sy = Math.round(pc.y0 * ch); const sh = Math.round((pc.y1 - pc.y0) * ch);
-        const col = mkCanvas(1, sh);
-        col.getContext('2d').drawImage(frame, Math.round(pc.sx * cw), sy, 1, sh, 0, 0, 1, sh);
-        fx.save();
-        fx.imageSmoothingEnabled = false;
-        fx.drawImage(col, 0, 0, 1, sh, Math.round(pc.x0 * cw), sy, Math.round((pc.x1 - pc.x0) * cw), sh);
-        fx.restore();
+        patchColumn(fx, frame, l.patchColumn, cw, ch);
         continue;
       }
-      const b = l.bounds || { x: 0, y: 0, width: 1, height: 1 };
-      // nur das Rechteck bearbeiten, in dem die Ebene sichtbar sein kann (Bounds ∩ Masken)
-      let r = { x0: b.x, y0: b.y, x1: b.x + b.width, y1: b.y + b.height };
-      for (const m of l.maskImages || []) {
-        const mb = alphaBBox(m);
-        if (!mb) { r = null; break; }
-        r = { x0: Math.max(r.x0, mb.x0), y0: Math.max(r.y0, mb.y0), x1: Math.min(r.x1, mb.x1), y1: Math.min(r.y1, mb.y1) };
-      }
-      if (!r || r.x1 <= r.x0 || r.y1 <= r.y0) continue;
-      const px = Math.max(0, Math.floor(r.x0 * cw)); const py = Math.max(0, Math.floor(r.y0 * ch));
-      const pw = Math.min(cw, Math.ceil(r.x1 * cw)) - px; const ph = Math.min(ch, Math.ceil(r.y1 * ch)) - py;
-      tx.save();
-      tx.beginPath(); tx.rect(px, py, pw, ph); tx.clip();
-      tx.globalCompositeOperation = 'source-over';
-      tx.clearRect(px, py, pw, ph);
-      tx.fillStyle = '#000';
-      tx.fillRect(px, py, pw, ph);
-      tx.globalCompositeOperation = 'source-in';
-      for (const m of l.maskImages || []) tx.drawImage(m, 0, 0, cw, ch);
-      const rect = [Math.round(b.x * cw), Math.round(b.y * ch), Math.round(b.width * cw), Math.round(b.height * ch)];
-      if (l.image) tx.drawImage(l.image, ...rect);
-      else {
-        tx.fillStyle = l.fill || '#000';
-        tx.fillRect(...rect);
-      }
-      tx.restore();
-      fx.drawImage(tmp, px, py, pw, ph, px, py, pw, ph);
+      const r = composeLayer(tx, l, cw, ch);
+      if (r) fx.drawImage(tmp, r.px, r.py, r.pw, r.ph, r.px, r.py, r.pw, r.ph);
     }
     // Randfarbe (weiß/silber/gold): Card-Conjurer-Rahmen haben immer einen schwarzen Rand
     if (borderColor) recolorBorder(fx, cw, ch, borderColor, layers);
@@ -595,6 +562,125 @@ export function drawLayers(ctx, layers, W, H, scale, { borderColor } = {}) {
   ctx.drawImage(frame, 0, 0);
   ctx.restore();
   return frame;
+}
+
+/** eine Pixelspalte des bisher zusammengesetzten Bilds über [x0, x1] strecken */
+function patchColumn(fx, src, pc, cw, ch) {
+  const sy = Math.round(pc.y0 * ch); const sh = Math.round((pc.y1 - pc.y0) * ch);
+  const col = mkCanvas(1, sh);
+  col.getContext('2d').drawImage(src, Math.round(pc.sx * cw), sy, 1, sh, 0, 0, 1, sh);
+  fx.save();
+  fx.imageSmoothingEnabled = false;
+  fx.drawImage(col, 0, 0, 1, sh, Math.round(pc.x0 * cw), sy, Math.round((pc.x1 - pc.x0) * cw), sh);
+  fx.restore();
+}
+
+/**
+ * Zeichnet eine Ebene (Bild bzw. Füllung durch ihre Masken) auf tmp; liefert das bearbeitete
+ * Rechteck (Gerätepixel) oder null, wenn die Ebene nirgends sichtbar ist.
+ */
+function composeLayer(tx, l, cw, ch) {
+  const b = l.bounds || { x: 0, y: 0, width: 1, height: 1 };
+  // nur das Rechteck bearbeiten, in dem die Ebene sichtbar sein kann (Bounds ∩ Masken)
+  let r = { x0: b.x, y0: b.y, x1: b.x + b.width, y1: b.y + b.height };
+  for (const m of l.maskImages || []) {
+    const mb = alphaBBox(m);
+    if (!mb) { r = null; break; }
+    r = { x0: Math.max(r.x0, mb.x0), y0: Math.max(r.y0, mb.y0), x1: Math.min(r.x1, mb.x1), y1: Math.min(r.y1, mb.y1) };
+  }
+  if (!r || r.x1 <= r.x0 || r.y1 <= r.y0) return null;
+  const px = Math.max(0, Math.floor(r.x0 * cw)); const py = Math.max(0, Math.floor(r.y0 * ch));
+  const pw = Math.min(cw, Math.ceil(r.x1 * cw)) - px; const ph = Math.min(ch, Math.ceil(r.y1 * ch)) - py;
+  tx.save();
+  tx.beginPath(); tx.rect(px, py, pw, ph); tx.clip();
+  tx.globalCompositeOperation = 'source-over';
+  tx.clearRect(px, py, pw, ph);
+  tx.fillStyle = '#000';
+  tx.fillRect(px, py, pw, ph);
+  tx.globalCompositeOperation = 'source-in';
+  for (const m of l.maskImages || []) tx.drawImage(m, 0, 0, cw, ch);
+  const rect = [Math.round(b.x * cw), Math.round(b.y * ch), Math.round(b.width * cw), Math.round(b.height * ch)];
+  if (l.image) tx.drawImage(l.image, ...rect);
+  else {
+    tx.fillStyle = l.fill || '#000';
+    tx.fillRect(...rect);
+  }
+  tx.restore();
+  return { px, py, pw, ph };
+}
+
+/**
+ * Rahmenbereich einer Card-Conjurer-Ebene für die Folien-Maske: aus dem Namen ihrer Maske
+ * (m15/new/title.png, 8th/rules.png, planeswalkerMaskType.png …), sonst aus der Bilddatei.
+ */
+export function layerRegion(l) {
+  if (l.region) return l.region;
+  const masks = l.masks || [];
+  const named = masks.find((m) => typeof m === 'string' && !/maskRightHalf/.test(m));
+  if (masks.some((m) => typeof m !== 'string' && /^gen:rect:/.test(m.key || ''))) return 'rules';
+  if (named) {
+    const n = named.split('/').pop().replace(/\.(png|svg)$/i, '').toLowerCase().replace(/^.*mask/, '');
+    if (/border/.test(n)) return 'border';
+    if (/pinline|trim/.test(n)) return 'pinline';
+    if (/title/.test(n)) return 'title';
+    if (/type/.test(n)) return 'type';
+    if (/rules|text|book|reminder/.test(n)) return 'rules';
+    if (/crown/.test(n)) return 'crown';
+  }
+  const src = l.src || '';
+  if (/crowns\//i.test(src)) return 'crown';
+  if (/holo ?stamp/i.test(src)) return 'stamp';
+  if (/(m15PT|\/pt\/|DevoidPT|PT\.png$)/.test(src)) return 'pt';
+  if (!named && /border/i.test(src)) return 'border';
+  if (!src && l.fill) return 'border';
+  return 'frame';
+}
+
+/**
+ * Trägt die Rahmenebenen in die Folien-Maske ein (gleiche Reihenfolge wie drawLayers): jede Ebene
+ * deckt mit ihrer Deckkraft ab, was darunter liegt; angehakte Bereiche werden schwarz.
+ * transform: Ebenen-Koordinaten (W × H) -> Gerätepixel der Maske (Querformat-Karten); ohne
+ * transform liegen die Ebenen bereits in Gerätepixeln (Skalierung scale).
+ */
+export function foilLayers(foil, layers, W, H, scale, transform = null) {
+  const cw = Math.round(W * scale);
+  const ch = Math.round(H * scale);
+  const tmp = mkCanvas(cw, ch);
+  const tx = tmp.getContext('2d');
+  tx.imageSmoothingQuality = 'high';
+  const sel = mkCanvas(cw, ch); // schwarz, wo die oberste Ebene zu einem angehakten Bereich gehört
+  const sx = sel.getContext('2d');
+  const cov = mkCanvas(cw, ch); // Deckkraft aller Ebenen zusammen
+  const cx = cov.getContext('2d');
+  for (const l of [...layers].reverse()) {
+    if (l.patchColumn) {
+      patchColumn(sx, sel, l.patchColumn, cw, ch);
+      patchColumn(cx, cov, l.patchColumn, cw, ch);
+      continue;
+    }
+    const r = composeLayer(tx, l, cw, ch);
+    if (!r) continue;
+    const key = layerRegion(l);
+    foil.mark(key);
+    const rect = [r.px, r.py, r.pw, r.ph];
+    cx.drawImage(tmp, ...rect, ...rect);
+    tx.save();
+    tx.globalCompositeOperation = 'source-in';
+    tx.fillStyle = '#000';
+    tx.fillRect(...rect);
+    tx.restore();
+    sx.globalCompositeOperation = foil.selected(key) ? 'source-over' : 'destination-out';
+    sx.drawImage(tmp, ...rect, ...rect);
+  }
+  const m = foil.mx;
+  m.save();
+  if (transform) m.setTransform(transform); else m.setTransform(1, 0, 0, 1, 0, 0);
+  const dst = transform ? [0, 0, W, H] : [0, 0];
+  m.globalCompositeOperation = 'destination-out';
+  m.drawImage(cov, ...dst);
+  m.globalCompositeOperation = 'source-over';
+  m.drawImage(sel, ...dst);
+  m.restore();
 }
 
 /** Färbt die Border-Maske der Ebene "Border" (falls vorhanden) in der Randfarbe ein. */
@@ -666,6 +752,7 @@ export async function drawWatermark(ctx, model, L, scale) {
   ctx.globalAlpha = 0.4;
   ctx.drawImage(c, b.cx - w / 2, b.cy - h / 2, w, h);
   ctx.restore();
+  return true;
 }
 
 /** Loyalitäts-Symbole der Planeswalker (Card Conjurer) */

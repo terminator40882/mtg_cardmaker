@@ -8,7 +8,7 @@ import { drawSetSymbol } from './setsymbol.js';
 import { fillTexture, hexToRgb } from './textures.js';
 import { roundRect } from './frames.js';
 import { drawDfcIcon, drawBackPT } from './dfc.js';
-import { drawLayers, prepareLayers } from './cc.js';
+import { drawLayers, prepareLayers, foilLayers } from './cc.js';
 
 const rgba = (hex, a) => `rgba(${hexToRgb(hex).join(',')},${a})`;
 
@@ -24,17 +24,21 @@ function cropImage(img, x0, x1) {
   return c;
 }
 
-function headerAndType(ctx, HL, face, card, symbols, setIcon, nameShift = 0, official = null) {
+function headerAndType(cap, foil, HL, face, card, symbols, setIcon, nameShift = 0, official = null) {
   const codes = symbolsIn(face.mana_cost);
   const cw = costWidth(codes, HL.cost);
-  drawCost(ctx, codes, symbols, HL.cost);
+  if (codes.length) foil?.mark('cost');
+  cap('cost', (c) => drawCost(c, codes, symbols, HL.cost));
   const N = HL.nameText;
-  drawFittedLine(ctx, smartQuotes(face.name), N.family, N.cap, N.x + nameShift, N.baseline,
-    N.right - N.x - nameShift - cw - (cw ? 20 : 0), { color: '#111' });
-  const symW = drawSetSymbol(ctx, setIcon, card.rarity, { ...HL.setSym, outline: 4, official });
+  foil?.mark('name');
+  cap('name', (c) => drawFittedLine(c, smartQuotes(face.name), N.family, N.cap, N.x + nameShift, N.baseline,
+    N.right - N.x - nameShift - cw - (cw ? 20 : 0), { color: '#111' }));
+  const symW = cap('setsym', (c) => drawSetSymbol(c, setIcon, card.rarity, { ...HL.setSym, outline: 4, official }));
+  if (symW) foil?.mark('setsym');
   const T = HL.typeText;
-  drawFittedLine(ctx, face.type_line, T.family, T.cap, T.x, T.baseline,
-    HL.setSym.right - (symW ? symW + 24 : 0) - T.x, { color: '#111' });
+  foil?.mark('typeline');
+  cap('typeline', (c) => drawFittedLine(c, face.type_line, T.family, T.cap, T.x, T.baseline,
+    HL.setSym.right - (symW ? symW + 24 : 0) - T.x, { color: '#111' }));
 }
 
 function rulesFor(face, opts, keywords) {
@@ -46,7 +50,9 @@ function rulesFor(face, opts, keywords) {
 
 export function renderLandscape(ctx, model, env) {
   // env.cc: Card-Conjurer-Ebenen (ccLandscapeLayers, geladen) – sonst zeichnet der Code den Rahmen
-  const { art, setIcon, symbols, keywords, scale, official = null, cc = null } = env;
+  const { art, setIcon, symbols, keywords, scale, official = null, cc = null, foil = null } = env;
+  // Folien-Maske: Elemente aufzeichnen (ohne Maske einfach zeichnen)
+  const cap = env.cap || ((key, fn) => fn(ctx));
   const { card, opts } = model;
   const L = model.layout;
   ctx.save();
@@ -59,27 +65,31 @@ export function renderLandscape(ctx, model, env) {
       // Card-Conjurer-Rahmen im Hochformat (packSplit: obere/untere Hälfte je eigene Farbe)
       L.halves.forEach((HL, i) => {
         const a = HL.art;
-        drawArt(ctx, cropImage(art, i * 0.5, i * 0.5 + 0.5), { x: a.x - 6, y: a.y - 6, w: a.w + 12, h: a.h + 12 }, opts.art, a);
+        cap('art', (c) => drawArt(c, cropImage(art, i * 0.5, i * 0.5 + 0.5), { x: a.x - 6, y: a.y - 6, w: a.w + 12, h: a.h + 12 }, opts.art, a));
       });
       drawLayers(ctx, cc.layers, L.W, L.H, scale);
+      if (foil) foilLayers(foil, cc.layers, L.W, L.H, scale);
     }
     L.halves.forEach((HL, i) => {
       const face = card.card_faces[i];
       if (!cc) {
         const part = cropImage(art, i * 0.5, i * 0.5 + 0.5);
-        drawArt(ctx, part, HL.art, opts.art, HL.art);
-        drawFramesComposite(ctx, HL, frameColors({ ...face, color_identity: card.color_identity }), {}, scale);
-        ctx.save();
-        ctx.lineWidth = 4;
-        ctx.strokeStyle = 'rgba(10,10,10,0.9)';
-        ctx.strokeRect(HL.art.x - 2, HL.art.y - 2, HL.art.w + 4, HL.art.h + 4);
-        ctx.restore();
+        cap('art', (c) => drawArt(c, part, HL.art, opts.art, HL.art));
+        foil?.mark('frame');
+        cap('frame', (c) => {
+          drawFramesComposite(c, HL, frameColors({ ...face, color_identity: card.color_identity }), {}, scale);
+          c.save();
+          c.lineWidth = 4;
+          c.strokeStyle = 'rgba(10,10,10,0.9)';
+          c.strokeRect(HL.art.x - 2, HL.art.y - 2, HL.art.w + 4, HL.art.h + 4);
+          c.restore();
+        });
       }
-      headerAndType(ctx, HL, face, card, symbols, setIcon, 0, official);
+      headerAndType(cap, foil, HL, face, card, symbols, setIcon, 0, official);
       const paras = rulesFor(face, opts, keywords);
       if (paras.length) {
         const lay = fitText(ctx, paras, HL.text, { maxCap: HL.rules.maxCap, minCap: HL.rules.minCap, step: HL.rules.step, fixedCap: opts.fontCap || null });
-        drawText(ctx, lay, symbols, { flavorBar: opts.flavorBar !== false });
+        cap('text', (c) => drawText(c, lay, symbols, { flavorBar: opts.flavorBar !== false }));
         caps.push(lay.cap);
       }
     });
@@ -91,62 +101,66 @@ export function renderLandscape(ctx, model, env) {
     if (cc) {
       // Card-Conjurer-Rahmen (packBattle, Querformat): Leisten, Symbolkreis, Textfeld und
       // Verteidigungs-Schild sind im Rahmenbild enthalten
-      drawArt(ctx, art, { x: BL.art.x - 10, y: BL.art.y, w: BL.art.w + 10, h: BL.art.h }, opts.art, BL.artFit);
+      cap('art', (c) => drawArt(c, art, { x: BL.art.x - 10, y: BL.art.y, w: BL.art.w + 10, h: BL.art.h }, opts.art, BL.artFit));
       ctx.drawImage(prepareLayers(cc.layers, BL.W, BL.H, scale), 0, 0, BL.W, BL.H);
+      if (foil) foilLayers(foil, cc.layers, BL.W, BL.H, scale, ctx.getTransform());
     } else {
-      drawArt(ctx, art, BL.art, opts.art, BL.artFit);
-      // Rahmen: schmale Kante links + Konturen, Rest ist Artwork
-      ctx.save();
-      ctx.beginPath();
-      roundRect(ctx, BL.frame.x, BL.frame.y, BL.frame.w, BL.frame.h, BL.frame.r);
-      ctx.rect(BL.art.x, BL.art.y, BL.art.w, BL.art.h);
-      ctx.clip('evenodd');
-      ctx.beginPath();
-      ctx.rect(0, 0, BL.W, BL.H);
-      fillTexture(ctx, pal.tex, 'frame', BL.W, BL.H, 1);
-      ctx.restore();
-      // Leisten
-      for (const b of [BL.namePlate, BL.typePlate]) {
+      cap('art', (c) => drawArt(c, art, BL.art, opts.art, BL.artFit));
+      foil?.mark('frame');
+      cap('frame', (ctx) => {
+        // Rahmen: schmale Kante links + Konturen, Rest ist Artwork
         ctx.save();
         ctx.beginPath();
-        roundRect(ctx, b.x, b.y, b.w, b.h, b.h / 2);
-        ctx.fillStyle = pal.band;
-        ctx.shadowColor = 'rgba(0,0,0,0.5)';
-        ctx.shadowBlur = 8;
-        ctx.fill();
-        ctx.shadowColor = 'transparent';
+        roundRect(ctx, BL.frame.x, BL.frame.y, BL.frame.w, BL.frame.h, BL.frame.r);
+        ctx.rect(BL.art.x, BL.art.y, BL.art.w, BL.art.h);
+        ctx.clip('evenodd');
         ctx.beginPath();
-        roundRect(ctx, b.x + 8, b.y + 8, b.w - 16, b.h - 16, b.h / 2 - 8);
-        fillTexture(ctx, pal.plate, 'plate', BL.W, BL.H, 3);
+        ctx.rect(0, 0, BL.W, BL.H);
+        fillTexture(ctx, pal.tex, 'frame', BL.W, BL.H, 1);
         ctx.restore();
-      }
-      // halbtransparentes Textfeld
-      ctx.save();
-      ctx.fillStyle = rgba(pal.box, 0.86);
-      ctx.fillRect(BL.box.x, BL.box.y, BL.box.w, BL.box.h);
-      ctx.lineWidth = 8;
-      ctx.strokeStyle = pal.band;
-      ctx.strokeRect(BL.box.x + 4, BL.box.y + 4, BL.box.w - 8, BL.box.h - 8);
-      ctx.restore();
-      drawDfcIcon(ctx, 'battle', false, [], BL.icon.cy, BL.icon.cx);
+        // Leisten
+        for (const b of [BL.namePlate, BL.typePlate]) {
+          ctx.save();
+          ctx.beginPath();
+          roundRect(ctx, b.x, b.y, b.w, b.h, b.h / 2);
+          ctx.fillStyle = pal.band;
+          ctx.shadowColor = 'rgba(0,0,0,0.5)';
+          ctx.shadowBlur = 8;
+          ctx.fill();
+          ctx.shadowColor = 'transparent';
+          ctx.beginPath();
+          roundRect(ctx, b.x + 8, b.y + 8, b.w - 16, b.h - 16, b.h / 2 - 8);
+          fillTexture(ctx, pal.plate, 'plate', BL.W, BL.H, 3);
+          ctx.restore();
+        }
+        // halbtransparentes Textfeld
+        ctx.save();
+        ctx.fillStyle = rgba(pal.box, 0.86);
+        ctx.fillRect(BL.box.x, BL.box.y, BL.box.w, BL.box.h);
+        ctx.lineWidth = 8;
+        ctx.strokeStyle = pal.band;
+        ctx.strokeRect(BL.box.x + 4, BL.box.y + 4, BL.box.w - 8, BL.box.h - 8);
+        ctx.restore();
+      });
+      cap('name', (c) => drawDfcIcon(c, 'battle', false, [], BL.icon.cy, BL.icon.cx));
     }
-    headerAndType(ctx, BL, face, card, symbols, setIcon, 0, official);
+    headerAndType(cap, foil, BL, face, card, symbols, setIcon, 0, official);
     const paras = rulesFor(face, opts, keywords);
     if (paras.length) {
       const lay = fitText(ctx, paras, BL.text, { maxCap: BL.rules.maxCap, minCap: BL.rules.minCap, step: BL.rules.step, fixedCap: opts.fontCap || null });
-      drawText(ctx, lay, symbols, { flavorBar: opts.flavorBar !== false });
+      cap('text', (c) => drawText(c, lay, symbols, { flavorBar: opts.flavorBar !== false }));
       caps.push(lay.cap);
     }
-    drawBackPT(ctx, back, BL.backPT.x, BL.backPT.y);
+    cap('text', (c) => drawBackPT(c, back, BL.backPT.x, BL.backPT.y));
     const def = face.defense ?? card.defense;
     if (cc && def != null) {
       // nur die Zahl: Textfeld "Defense" aus packBattle (x 1920, y 1320, 86 × 123 im Querformat)
       const D = BL.defense;
-      drawFittedLine(ctx, String(def), 'CMTitle', D.cap, 1920 + 43, 1320 + 61.5 + D.cap / 2, 120, { align: 'center', color: '#fff' });
-    } else drawDefense(ctx, def, BL.defense);
+      cap('text', (c) => drawFittedLine(c, String(def), 'CMTitle', D.cap, 1920 + 43, 1320 + 61.5 + D.cap / 2, 120, { align: 'center', color: '#fff' }));
+    } else cap('text', (c) => drawDefense(c, def, BL.defense));
   }
   ctx.restore();
-  drawInfo(ctx, model);
+  cap('text', (c) => drawInfo(c, model));
   return caps.length ? Math.min(...caps) : null;
 }
 

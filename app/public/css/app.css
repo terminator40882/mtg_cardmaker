@@ -45,3 +45,17 @@ legend { padding: 0 6px; color: var(--accent); font-weight: 600; font-size: 13px
 fieldset label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
 fieldset label:has(input[type=checkbox]) { flex-direction: row; align-items: center; gap: 8px; }
 input[type=range] { width: 100%; }
+
+.switch { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; user-select: none; margin-left: auto; }
+.switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.switch .track { width: 38px; height: 22px; border-radius: 11px; background: #3a3f47; position: relative; transition: background .15s; flex: none; }
+.switch .track::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--text); transition: transform .15s; }
+.switch input:checked + .track { background: var(--accent); }
+.switch input:checked + .track::after { transform: translateX(16px); }
+.switch input:focus-visible + .track { outline: 2px solid var(--accent); outline-offset: 2px; }
+figure canvas.mask { background: #fff; }
+#foil-box .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+#foil-box #foil-frame, #foil-box #foil-ink { display: flex; flex-direction: column; gap: 6px; }
+#foil-box label.na { opacity: .45; }
+#foil-box .row { display: flex; gap: 6px; flex-wrap: wrap; }
+#foil-box .row button { padding: 4px 10px; font-size: 12px; }

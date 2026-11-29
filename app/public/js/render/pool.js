@@ -58,3 +58,24 @@ export async function toBitmap(img, size = null) {
   if (!per.has(key)) per.set(key, createImageBitmap(img, size ? { resizeWidth: size, resizeHeight: size } : undefined).catch(() => null));
   return per.get(key);
 }
+
+/**
+ * Wie toBitmap, aber höchstens maxSide Pixel an der längeren Seite (Seitenverhältnis bleibt):
+ * große, hochskalierte Artworks nicht in voller Größe an die Worker kopieren.
+ */
+export async function toBitmapMax(img, maxSide) {
+  if (!img) return null;
+  const w = img.naturalWidth || img.width;
+  const h = img.naturalHeight || img.height;
+  const f = maxSide / Math.max(w, h);
+  if (!(f < 1)) return toBitmap(img);
+  const key = `max${maxSide}`;
+  let per = bmCache.get(img);
+  if (!per) { per = new Map(); bmCache.set(img, per); }
+  if (!per.has(key)) {
+    per.set(key, createImageBitmap(img, {
+      resizeWidth: Math.max(1, Math.round(w * f)), resizeHeight: Math.max(1, Math.round(h * f)), resizeQuality: 'high',
+    }).catch(() => null));
+  }
+  return per.get(key);
+}

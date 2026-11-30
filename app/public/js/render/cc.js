@@ -8,6 +8,14 @@ import { mkCanvas } from './canvas.js';
 // kartengroßes Bild, das durch eine oder mehrere Masken gezeichnet wird – genau wie
 // drawFrames() in Card Conjurer.
 import { loadImage } from './assets.js';
+import { foilLayers } from './foil.js';
+
+// Kategorie der Folienmaske je Card-Conjurer-Maske (siehe foil.js)
+const FOIL_OF = {
+  Pinline: 'pinline', 'Textbox Pinline': 'pinline', Type: 'type', Title: 'title', Rules: 'textbox', Frame: 'frame',
+  Border: 'border', Crown: 'crown', 'Inner Crown': 'crown', 'Crown Border Cover': 'border', PT: 'ptbox', Stamp: 'stamp',
+};
+const tagFoil = (fn) => (letter, mask, ...rest) => ({ foil: FOIL_OF[mask] || 'frame', ...fn(letter, mask, ...rest) });
 
 let statusPromise = null;
 export function ccStatus() {
@@ -112,7 +120,8 @@ export function frameColorsFor(card, face) {
 const lc = (s) => s.toLowerCase();
 
 /** M15 „new“ (Card Conjurer: makeM15NewFrameByLetter) */
-function m15Layer(letter, mask, right, style) {
+const m15Layer = tagFoil(m15LayerRaw);
+function m15LayerRaw(letter, mask, right, style) {
   letter = letter.toUpperCase();
   if (letter.length === 2) letter = letter.split('').reverse().join(''); // "WL" -> "LW" (Dateiname lw.png)
   if ((mask.includes('Crown') || mask === 'PT' || mask === 'Stamp') && letter.length > 1 && letter.includes('L')) letter = letter[1];
@@ -139,14 +148,16 @@ function m15Layer(letter, mask, right, style) {
 }
 
 /** Devoid (Card Conjurer: packM15Devoid) – durchscheinender Rahmen über dem Artwork */
-function devoidLayer(letter, mask, right) {
+const devoidLayer = tagFoil(devoidLayerRaw);
+function devoidLayerRaw(letter, mask, right) {
   const l = letter.length > 1 ? 'L' : letter === 'V' ? 'A' : letter === 'C' ? 'L' : letter;
   const rh = right ? [RIGHT_HALF] : [];
   return { src: `${IMG}/m15/devoid/m15DevoidFrame${l}.png`, masks: [`${IMG}/m15/regular/m15Mask${mask}.png`, ...rh] };
 }
 
 /** 8th Edition 2003–2014 (Card Conjurer: make8thEditionFrameByLetter) */
-function eighthLayer(letter, mask, right, colorshifted = false) {
+const eighthLayer = tagFoil(eighthLayerRaw);
+function eighthLayerRaw(letter, mask, right, colorshifted = false) {
   letter = letter.toUpperCase();
   if (mask === 'PT') {
     if (letter.length > 1) letter = letter[0];
@@ -164,7 +175,8 @@ function eighthLayer(letter, mask, right, colorshifted = false) {
 }
 
 /** 7th Edition 1997–2003 (Card Conjurer: makeSeventhEditionFrameByLetter) */
-function seventhLayer(letter, mask, right) {
+const seventhLayer = tagFoil(seventhLayerRaw);
+function seventhLayerRaw(letter, mask, right) {
   letter = letter.toUpperCase();
   if (letter === 'V') letter = 'A';
   if (letter === 'ML') letter = 'L';
@@ -177,7 +189,8 @@ function seventhLayer(letter, mask, right) {
 // ---------- Stapel je Rahmenstil (Reihenfolge: oben -> unten, wie in Card Conjurer) ----------
 
 /** Clear Textboxes (packM15ClearTextboxes): Typzeile und Textfeld halbtransparent über dem Artwork */
-function clearLayer(letter, mask, right) {
+const clearLayer = tagFoil(clearLayerRaw);
+function clearLayerRaw(letter, mask, right) {
   let l = letter.toUpperCase();
   if (l.length > 1) l = 'L';
   if (l === 'V' || l === 'C') l = 'A';
@@ -206,12 +219,12 @@ function m15Stack(p, { legendary, style, stamp, devoid, miracle, companion, clea
     out.push(L(p.pinline, 'Crown'));
     out.push(L(p.pinline, 'Crown Border Cover'));
   }
-  if (p.pt) out.push(devoid ? { src: `${IMG}/m15/devoid/m15DevoidPT.png`, masks: [], bounds: { x: 0.7573, y: 0.8848, width: 0.188, height: 0.0733 } } : L(p.pt, 'PT'));
+  if (p.pt) out.push(devoid ? { foil: 'ptbox', src: `${IMG}/m15/devoid/m15DevoidPT.png`, masks: [], bounds: { x: 0.7573, y: 0.8848, width: 0.188, height: 0.0733 } } : L(p.pt, 'PT'));
   if (stamp) out.push(L(p.frame, 'Stamp'));
   if (miracle) {
     // Miracle-Überlagerung (Card Conjurer packM15Miracle) über Titel und Bildrahmen
     const l = ({ WL: 'L', UL: 'L', BL: 'L', RL: 'L', GL: 'L', ML: 'L', V: 'A', C: 'A' })[p.pinline] || p.pinline;
-    out.push({ src: `${IMG}/m15/miracle/${lc(l)}.png`, masks: [], bounds: { x: 0.04, y: 0.0286, width: 0.92, height: 0.5324 } });
+    out.push({ foil: 'frame', src: `${IMG}/m15/miracle/${lc(l)}.png`, masks: [], bounds: { x: 0.04, y: 0.0286, width: 0.92, height: 0.5324 } });
   }
   if (p.pinlineRight) out.push(L(p.pinlineRight, 'Pinline', true));
   out.push(L(p.pinline, 'Pinline'));
@@ -259,7 +272,9 @@ function seventhStack(p) {
 // 1993er-Rahmen (Revised, 4th, 5th, Ice Age …) den „Fourth“-Rahmen.
 const ABU_SETS = new Set(['lea', 'leb', '2ed', 'ced', 'cei']);
 
-function oldStack(p, card, colors, type, border) {
+function oldStack(p, card, colors, type, border, box = null) {
+  // ganzes Rahmenbild: Textfeld als eigener Bereich der Folienmaske
+  const split = box ? [{ cat: 'textbox', rect: box }] : [];
   const abu = ABU_SETS.has(card.set);
   const land = /\bLand\b/.test(type);
   let letter;
@@ -271,14 +286,14 @@ function oldStack(p, card, colors, type, border) {
   const dir = abu ? 'abu' : 'fourth';
   const out = [];
   // Rand (Card Conjurer: "Pure Black Border"/"White Border" bzw. borderBlack/borderWhite)
-  if (abu) out.push({ fill: border.color, masks: [`${IMG}/old/abu/border.svg`] });
-  else out.push({ src: `${IMG}/old/fourth/border${border.key === 'white' ? 'White' : 'Black'}.png`, masks: [] });
+  if (abu) out.push({ foil: 'border', fill: border.color, masks: [`${IMG}/old/abu/border.svg`] });
+  else out.push({ foil: 'border', src: `${IMG}/old/fourth/border${border.key === 'white' ? 'White' : 'Black'}.png`, masks: [] });
   if (abu && land && colors.length === 2) {
     // Dual Lands: zweite Farbe über die Dual-Land-Maske
-    out.push({ src: `${IMG}/old/abu/${lc(colors[1])}l.png`, masks: [`${IMG}/old/abu/dualLand.png`] });
+    out.push({ foil: 'frame', foilSplit: split, src: `${IMG}/old/abu/${lc(colors[1])}l.png`, masks: [`${IMG}/old/abu/dualLand.png`] });
     letter = `${lc(colors[0])}l`;
   }
-  out.push({ src: `${IMG}/old/${dir}/${letter}.png`, masks: [] });
+  out.push({ foil: 'frame', foilSplit: split, src: `${IMG}/old/${dir}/${letter}.png`, masks: [] });
   return out;
 }
 
@@ -347,10 +362,10 @@ function packLetter(pack, l) {
   return l;
 }
 
-function packStack(pack, p, { legendary, stamp, leftPage = null, flipside = null }) {
+function packStack(pack, p, { legendary, stamp, leftPage = null, flipside = null, split = [] }) {
   const F = (l, mask, right = false) => {
     const m = pack.masks[mask];
-    return { src: pack.file(packLetter(pack, l)), masks: m ? [m, ...(right ? [RIGHT_HALF] : [])] : (right ? [RIGHT_HALF] : []) };
+    return { foil: FOIL_OF[mask] || 'frame', src: pack.file(packLetter(pack, l)), masks: m ? [m, ...(right ? [RIGHT_HALF] : [])] : (right ? [RIGHT_HALF] : []) };
   };
   const out = [];
   if (legendary && pack.crown) {
@@ -360,33 +375,33 @@ function packStack(pack, p, { legendary, stamp, leftPage = null, flipside = null
   }
   if (pack.pt && p.pt) {
     out.push(typeof pack.pt === 'function'
-      ? { src: pack.pt(packLetter(pack, p.pt)), masks: [], bounds: { x: 0.7573, y: 0.8848, width: 0.188, height: 0.0733 } }
+      ? { foil: 'ptbox', src: pack.pt(packLetter(pack, p.pt)), masks: [], bounds: { x: 0.7573, y: 0.8848, width: 0.188, height: 0.0733 } }
       : m15Layer(p.pt, 'PT', false, 'regular'));
   }
-  if (stamp) out.push(pack.stamp ? { ...pack.stamp, masks: [] } : m15Layer(p.frame, 'Stamp', false, 'regular'));
+  if (stamp) out.push(pack.stamp ? { ...pack.stamp, foil: 'stamp', masks: [] } : m15Layer(p.frame, 'Stamp', false, 'regular'));
   // Planeswalker ohne Holo-Stempel: das Rahmenbild hat im weißen Band unter dem Textfeld eine
   // schwarze Aussparung für den Stempel (x 385–1115) -> mit der Bandspalte daneben schließen,
   // damit die Rahmenkante durchgehend gerade ist (als gäbe es den Stempel nicht)
   // (je Hälfte die angrenzende Spalte: zweifarbige Rahmen haben links und rechts eigene Farben)
   if (!stamp && pack.stampGap) {
     const g = pack.stampGap;
-    out.unshift({ patchColumn: { ...g, x1: 0.5 }, masks: [] }, { patchColumn: { ...g, sx: g.sxRight, x0: 0.5 }, masks: [] });
+    out.unshift({ foil: 'frame', patchColumn: { ...g, x1: 0.5 }, masks: [] }, { foil: 'frame', patchColumn: { ...g, sx: g.sxRight, x0: 0.5 }, masks: [] });
   }
   if (p.pinlineRight) out.push(F(p.pinlineRight, 'Pinline', true));
   out.push(F(p.pinline, 'Pinline'));
   out.push(F(p.typeTitle, 'Type'));
   out.push(F(p.typeTitle, 'Title'));
   // Modal DFC: Lasche unten links in der Farbe der anderen Seite (Maske "Flipside")
-  if (flipside && pack.masks.Flipside) out.push({ src: pack.file(packLetter(pack, flipside)), masks: [pack.masks.Flipside] });
+  if (flipside && pack.masks.Flipside) out.push({ foil: 'frame', src: pack.file(packLetter(pack, flipside)), masks: [pack.masks.Flipside] });
   // Adventure: linke Buchseite (Leisten + Seite) in der Farbe des Abenteuers (Maske "Rules (Left)")
-  if (leftPage && pack.masks.RulesLeft) out.push({ src: pack.file(packLetter(pack, leftPage)), masks: [pack.masks.RulesLeft] });
+  if (leftPage && pack.masks.RulesLeft) out.push({ foil: 'textbox', src: pack.file(packLetter(pack, leftPage)), masks: [pack.masks.RulesLeft] });
   if (pack.masks.Rules) {
-    if (p.rulesRight) out.push(pack.masks.RulesRight ? { src: pack.file(packLetter(pack, p.rulesRight)), masks: [pack.masks.RulesRight] } : F(p.rulesRight, 'Rules', true));
+    if (p.rulesRight) out.push(pack.masks.RulesRight ? { foil: 'textbox', src: pack.file(packLetter(pack, p.rulesRight)), masks: [pack.masks.RulesRight] } : F(p.rulesRight, 'Rules', true));
     out.push(F(p.rules, 'Rules'));
   }
-  if (p.frameRight) out.push({ src: pack.file(packLetter(pack, p.frameRight)), masks: [RIGHT_HALF] });
+  if (p.frameRight) out.push({ foil: 'frame', foilSplit: split, src: pack.file(packLetter(pack, p.frameRight)), masks: [RIGHT_HALF] });
   // ganzes Rahmenbild (Rahmen + Rand) als unterste Ebene
-  out.push({ src: pack.file(packLetter(pack, p.frame)), masks: [] });
+  out.push({ foil: 'frame', foilSplit: split, src: pack.file(packLetter(pack, p.frame)), masks: [] });
   return out;
 }
 
@@ -430,7 +445,14 @@ export function ccLayers(model) {
       const oc = frameColorsFor(card, other);
       flipside = oc.length === 1 ? oc[0] : oc.length > 1 ? 'M' : /\bLand\b/.test(other.type_line || '') ? 'L' : 'A';
     }
-    return packStack(pack, frameProperties(colors, face.mana_cost, type, power), { legendary: flags.legendary, stamp: flags.holo, leftPage, flipside });
+    // Folienmaske: das ganze Rahmenbild enthält auch Rand (und bei Planeswalkern Textfeld + Schild)
+    const split = [{ cat: 'border', outside: L.frame }];
+    if (L.kind === 'pw') {
+      split.push({ cat: 'textbox', mask: pack === PACKS.pw4 ? `${IMG}/planeswalker/tall/planeswalkerTallMaskRules.png` : `${IMG}/planeswalker/text.svg` });
+      const S = L.shield;
+      split.push({ cat: 'ptbox', rect: { x: S.cx - S.w / 2 - 12, y: S.cy - S.h / 2 - 20, w: S.w + 24, h: S.h + 40, r: 20 } });
+    }
+    return packStack(pack, frameProperties(colors, face.mana_cost, type, power), { legendary: flags.legendary, stamp: flags.holo, leftPage, flipside, split });
   }
   if (L.kind && L.kind !== 'normal') return null; // Split/Battle zeichnet weiterhin der Code-Renderer
   if (L.style === 'm15') {
@@ -450,7 +472,7 @@ export function ccLayers(model) {
   }
   if (L.style === 'm2003') return eighthStack(frameProperties(colors, face.mana_cost, type, power, 'Eighth'), fx.includes('colorshifted'));
   if (L.style === 'retro' && L.variant === '97') return seventhStack(frameProperties(colors, face.mana_cost, type, power, 'Seventh'));
-  if (L.style === 'retro' && L.variant === '93') return oldStack(null, card, orderColors(colors), type, { key: model.borderKey, color: model.borderColor });
+  if (L.style === 'retro' && L.variant === '93') return oldStack(null, card, orderColors(colors), type, { key: model.borderKey, color: model.borderColor }, L.box);
   return null;
 }
 
@@ -494,6 +516,7 @@ export async function loadLayers(layers) {
       ...l,
       image: l.src ? await loadImage(l.src) : null,
       maskImages: await Promise.all((l.masks || []).map((m) => (typeof m === 'string' ? loadImage(m) : m.image))),
+      foilSplitImages: l.foilSplit ? await Promise.all(l.foilSplit.map((x) => (x.mask ? loadImage(x.mask).catch(() => null) : null))) : null,
     })));
   } catch (err) {
     console.warn('Card-Conjurer-Ebene fehlt:', err.message);
@@ -592,9 +615,62 @@ export function drawLayers(ctx, layers, W, H, scale, { borderColor } = {}) {
   if (!ctx) return frame;
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.drawImage(frame, 0, 0);
+  const foil = ctx.__foil;
+  if (foil) {
+    // Folienmaske: dieselben Ebenen, jede in der Farbe ihrer Kategorie
+    foil.pause(() => ctx.drawImage(frame, 0, 0));
+    foil.raw((m) => m.drawImage(foilLayers(layers, W, H, foil.sel), 0, 0, cw, ch));
+  } else ctx.drawImage(frame, 0, 0);
   ctx.restore();
   return frame;
+}
+
+/**
+ * Färbt den sichtbaren Rand (Ebenen der Kategorie 'border', auch die Rand-Bereiche ganzer
+ * Rahmenbilder) einheitlich in color ein – z. B. reines Schwarz statt Fast-Schwarz.
+ */
+const borderCache = new WeakMap();
+export function forceBorderColor(ctx, layers, w, h, color = '#000000') {
+  const m = foilLayers(layers, w, h, { areas: { border: true }, elements: {} });
+  let c = borderCache.get(m);
+  if (!c) {
+    c = mkCanvas(w, h);
+    const x = c.getContext('2d', { willReadFrequently: true });
+    x.drawImage(m, 0, 0);
+    const img = x.getImageData(0, 0, w, h);
+    const d = img.data;
+    // schwarz = Rand sichtbar -> deckend; weiß/transparent -> nichts (Kanten weich)
+    for (let i = 0; i < d.length; i += 4) {
+      d[i + 3] = Math.round(((255 - d[i]) * d[i + 3]) / 255);
+      d[i] = 0; d[i + 1] = 0; d[i + 2] = 0;
+    }
+    x.putImageData(img, 0, 0);
+    borderCache.set(m, c);
+  }
+  const draw = () => {
+    ctx.save();
+    if (color !== '#000000') {
+      // andere Farbe: Silhouette einfärben
+      const t = mkCanvas(w, h);
+      const tx = t.getContext('2d');
+      tx.drawImage(c, 0, 0);
+      tx.globalCompositeOperation = 'source-in';
+      tx.fillStyle = color;
+      tx.fillRect(0, 0, w, h);
+      ctx.drawImage(t, 0, 0, w, h);
+    } else ctx.drawImage(c, 0, 0, w, h);
+    ctx.restore();
+  };
+  if (ctx.__foil) ctx.__foil.pause(draw); else draw();
+}
+
+/** Vorab zusammengesetzten Rahmen (w × h, z. B. Querformat) im aktuellen Koordinatensystem zeichnen. */
+export function drawPreparedLayers(ctx, layers, w, h, scale) {
+  const frame = prepareLayers(layers, w, h, scale);
+  const foil = ctx.__foil;
+  if (!foil) { ctx.drawImage(frame, 0, 0, w, h); return; }
+  foil.pause(() => ctx.drawImage(frame, 0, 0, w, h));
+  foil.raw((m) => m.drawImage(foilLayers(layers, w, h, foil.sel), 0, 0, w, h));
 }
 
 /** Färbt die Border-Maske der Ebene "Border" (falls vorhanden) in der Randfarbe ein. */
@@ -932,16 +1008,26 @@ const fadeMask = (y0, y1, a, b) => genMask(`fade:${y0},${y1},${a},${b}`, (x) => 
  * (cardFrameProperties). Im Hochformat liegt "rechts" (zweite Farbe) oben in der Hälfte.
  * y0/y1: Ausdehnung der Hälfte, box: Textfeld im Rahmenbild (vermessen an m15/split/w.png).
  */
-function splitHalfLayers(card, face, half, y0, y1, box) {
+/** Rechteck aus Querformat- (2100 × 1500) in Hochformat-Koordinaten: (X, Y) -> (Y, 2100 − X) */
+const toPortrait = (r) => ({ x: r.y, y: 2100 - r.x - r.w, w: r.h, h: r.w, r: r.r });
+
+function splitHalfLayers(card, face, half, y0, y1, box, HL = null) {
   const p = frameProperties(frameColorsFor(card, face), face.mana_cost, face.type_line || '', face.power ?? null);
+  // Folienmaske: das ganze Rahmenbild der Hälfte in Rand, Leisten und Textfeld aufteilen
+  const split = HL ? [
+    { cat: 'border', outside: toPortrait(HL.frame) },
+    { cat: 'title', rect: toPortrait({ ...HL.namePlate, r: 40 }) },
+    { cat: 'type', rect: toPortrait({ ...HL.typePlate, r: 30 }) },
+    { cat: 'textbox', rect: box },
+  ] : [];
   const f = (l) => `${IMG}/m15/split/${fileLetter(l, 'WUBRGMALV')}.png`;
   const hm = `${IMG}/m15/split/${half}.svg`;
   const bm = rectMask(box);
   const out = [];
-  if (p.rulesRight) out.push({ src: f(p.rulesRight), masks: [hm, bm, fadeMask(box.y, box.y + box.h, 0.15, 0.85)] });
-  if (p.rulesRight || fileLetter(p.rules, 'WUBRGMALV') !== fileLetter(p.frame, 'WUBRGMALV')) out.push({ src: f(p.rules), masks: [hm, bm] });
-  if (p.frameRight) out.push({ src: f(p.frameRight), masks: [hm, fadeMask(y0, y1, 0.35, 0.65)] });
-  out.push({ src: f(p.frame), masks: [hm] });
+  if (p.rulesRight) out.push({ foil: 'textbox', src: f(p.rulesRight), masks: [hm, bm, fadeMask(box.y, box.y + box.h, 0.15, 0.85)] });
+  if (p.rulesRight || fileLetter(p.rules, 'WUBRGMALV') !== fileLetter(p.frame, 'WUBRGMALV')) out.push({ foil: 'textbox', src: f(p.rules), masks: [hm, bm] });
+  if (p.frameRight) out.push({ foil: 'frame', foilSplit: split, src: f(p.frameRight), masks: [hm, fadeMask(y0, y1, 0.35, 0.65)] });
+  out.push({ foil: 'frame', foilSplit: split, src: f(p.frame), masks: [hm] });
   return out;
 }
 
@@ -958,15 +1044,28 @@ export function ccLandscapeLayers(model) {
     return {
       orient: 'portrait',
       layers: [
-        ...splitHalfLayers(card, right, 'top', 58, 1000, { x: 913, y: 116, w: 530, h: 826 }),
-        ...splitHalfLayers(card, left, 'bottom', 1016, 1958, { x: 913, y: 1074, w: 530, h: 826 }),
+        ...splitHalfLayers(card, right, 'top', 58, 1000, { x: 913, y: 116, w: 530, h: 826 }, L.halves?.[1]),
+        ...splitHalfLayers(card, left, 'bottom', 1016, 1958, { x: 913, y: 1074, w: 530, h: 826 }, L.halves?.[0]),
       ],
     };
   }
   if (L.kind === 'battle') {
     const layers = [];
-    if (flags.holo) layers.push({ src: `${IMG}/m15/battle/holostamp.png`, masks: [], bounds: { x: 103 / 2100, y: 657 / 1500, width: 93 / 2100, height: 186 / 1500 } });
-    layers.push({ src: `${IMG}/m15/battle/${landscapeLetter(card, card.card_faces[0], 'WUBRGMALC')}.png`, masks: [] });
+    if (flags.holo) layers.push({ foil: 'stamp', src: `${IMG}/m15/battle/holostamp.png`, masks: [], bounds: { x: 103 / 2100, y: 657 / 1500, width: 93 / 2100, height: 186 / 1500 } });
+    const BL = L.land;
+    layers.push({
+      foil: 'frame',
+      // Folienmaske: Rahmenbild (Querformat) in Rand, Leisten, Textfeld und Verteidigungs-Schild aufteilen
+      foilSplit: BL ? [
+        { cat: 'border', outside: BL.frame },
+        { cat: 'title', rect: { ...BL.namePlate, r: 50 } },
+        { cat: 'type', rect: { ...BL.typePlate, r: 50 } },
+        { cat: 'textbox', rect: BL.box },
+        { cat: 'ptbox', rect: { x: 1900, y: 1300, w: 126, h: 163, r: 20 } },
+      ] : [],
+      src: `${IMG}/m15/battle/${landscapeLetter(card, card.card_faces[0], 'WUBRGMALC')}.png`,
+      masks: [],
+    });
     return { orient: 'landscape', layers };
   }
   return null;

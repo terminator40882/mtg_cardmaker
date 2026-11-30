@@ -2,6 +2,7 @@
 // Gemeinsames Prinzip: der Text besteht aus Abschnitten; es wird die größte
 // Schrift gesucht, mit der alle Abschnitte samt Mindestabstand passen, und der
 // übrige Platz gleichmäßig verteilt (wie bei gedruckten Karten).
+import { foilCat } from './foil.js';
 import { layoutAll, place, drawText, drawFittedLine, drawSymbol, METRICS, sizeForCap } from './textlayout.js';
 import { parseRules } from './textparse.js';
 import { darken, lighten, hexToRgb } from './textures.js';
@@ -116,6 +117,7 @@ export function drawSagaText(ctx, model, L, pal, symbols, keywords) {
   };
 
   // Kapitel-Leiste (Pfeil) links über die ganze Spalte – im Card-Conjurer-Rahmen schon enthalten
+  const baseCat = foilCat(ctx, 'textbox');
   if (!ccImg) {
     const top = L.box.y + 8;
     const bottom = L.box.y + L.box.h - 10;
@@ -150,7 +152,9 @@ export function drawSagaText(ctx, model, L, pal, symbols, keywords) {
       ctx.stroke();
       ctx.restore();
     }
+    foilCat(ctx, 'rules');
     if (r.lay) drawText(ctx, r.lay, symbols);
+    foilCat(ctx, 'icons');
     if (r.section.kind === 'chapter') {
       const n = r.section.numerals.length;
       const cy = r.lay ? textCenter(r.lay) : (r.top + r.bottom) / 2;
@@ -160,7 +164,9 @@ export function drawSagaText(ctx, model, L, pal, symbols, keywords) {
         drawChapterMarker(ctx, num, L.saga.markerX, cy + (k - (n - 1) / 2) * step, pal);
       });
     }
+    foilCat(ctx, 'textbox');
   });
+  foilCat(ctx, baseCat);
   return res.cap;
 }
 
@@ -172,7 +178,7 @@ function drawChapterMarker(ctx, numeral, cx, cy, pal) {
     const iw = 0.0787 * 1500; const ih = 0.0629 * 2100;
     ctx.drawImage(ccImg.sagaChapter, cx - iw / 2, cy - ih / 2, iw, ih);
     // Ziffern wie Card Conjurer: 0,0324 · H Schriftgröße, Grundlinie 0,0429 · H unter der Oberkante
-    drawFittedLine(ctx, numeral, 'CMRules', 46, cx, cy - ih / 2 + 0.0429 * 2100, iw - 24, { align: 'center', color: '#1c1a17' });
+    drawFittedLine(ctx, numeral, 'CMRules', 46, cx, cy - ih / 2 + 0.0429 * 2100, iw - 24, { align: 'center', color: '#000000' });
     return;
   }
   const hex = (ww, hh) => {
@@ -187,7 +193,7 @@ function drawChapterMarker(ctx, numeral, cx, cy, pal) {
   };
   ctx.save();
   hex(w, h);
-  ctx.fillStyle = '#2a2622';
+  ctx.fillStyle = '#000000';
   ctx.shadowColor = 'rgba(0,0,0,0.45)';
   ctx.shadowBlur = 6;
   ctx.fill();
@@ -200,7 +206,7 @@ function drawChapterMarker(ctx, numeral, cx, cy, pal) {
   ctx.fillStyle = g;
   ctx.fill();
   ctx.restore();
-  drawFittedLine(ctx, numeral, 'CMRules', 40, cx, cy + 20, w - 18, { align: 'center', color: '#1c1a17' });
+  drawFittedLine(ctx, numeral, 'CMRules', 40, cx, cy + 20, w - 18, { align: 'center', color: '#000000' });
 }
 
 // ---------------------------------------------------------------- Class
@@ -258,11 +264,14 @@ export function drawClassText(ctx, model, L, pal, symbols, keywords) {
     model._fitOk = !overflow && y <= L.box.y + L.box.h;
     if (opts.fontCap || (!overflow && y <= L.box.y + L.box.h)) break;
   }
+  const baseCat = foilCat(ctx, 'textbox');
   for (const f of flow) {
+    foilCat(ctx, 'textbox');
     if (f.bar) drawLevelBar(ctx, f.bar, L.box.x, f.y, L.box.w, L.classBar.h, pal, symbols);
     else if (f.divider) divider(ctx, L.text.x, f.y, L.text.w);
-    else drawText(ctx, f.lay, symbols);
+    else { foilCat(ctx, 'rules'); drawText(ctx, f.lay, symbols); }
   }
+  foilCat(ctx, baseCat);
   return cap;
 }
 
@@ -306,6 +315,7 @@ function drawLevelBar(ctx, header, x, y, w, h, pal, symbols) {
 }
 
 function drawLevelText(ctx, header, x, y, w, h, symbols) {
+  foilCat(ctx, 'icons');
   // Kosten links, "Level N" rechts
   const d = 38;
   const codes = header.cost.match(/\{[^}]+\}/g) || [];
@@ -316,9 +326,9 @@ function drawLevelText(ctx, header, x, y, w, h, symbols) {
     cx += d + 4;
   }
   ctx.save();
-  ctx.fillStyle = '#111';
+  ctx.fillStyle = '#000000';
   ctx.font = `${sizeForCap(ctx, 'CMRules', 30)}px CMRules`;
   ctx.fillText(':', cx + 2, cy + 14);
   ctx.restore();
-  drawFittedLine(ctx, `Level ${header.level}`, 'CMTitle', 33, x + w - 24, cy + 15, w * 0.45, { align: 'right', color: '#111' });
+  drawFittedLine(ctx, `Level ${header.level}`, 'CMTitle', 33, x + w - 24, cy + 15, w * 0.45, { align: 'right', color: '#000000' });
 }

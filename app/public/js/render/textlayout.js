@@ -6,6 +6,7 @@
 // gedruckter Karten abgemessen. Die Schriftgröße wird aus der tatsächlich
 // gemessenen Versalhöhe der geladenen Schrift berechnet – so passt der Satz
 // mit den Originalschriften genauso wie mit Ersatzschriften.
+import { foilCat } from './foil.js';
 
 export const FONTS = { rules: 'CMRules', italic: 'CMRulesItalic' };
 
@@ -211,7 +212,7 @@ export function place(lay, box, opts) {
 export function drawText(ctx, lay, symbols, opts = {}) {
   const { box, cap, offset } = lay;
   ctx.save();
-  ctx.fillStyle = opts.color || '#111';
+  ctx.fillStyle = opts.color || '#000000';
   ctx.textBaseline = 'alphabetic';
   const light = !!opts.color && luminanceOf(opts.color) > 0.5;
   // Schlagschatten (Card Conjurer Clear Textboxes: shadowX 0,0014 · B, shadowY 0,001 · H ≈ 2 px);
@@ -223,7 +224,10 @@ export function drawText(ctx, lay, symbols, opts = {}) {
     ctx.shadowOffsetY = 2.1 * k;
     ctx.shadowBlur = 0;
   }
+  const baseCat = ctx.__foil ? ctx.__foil.cat : null;
   for (const block of lay.blocks) {
+    // Folienmaske: Flavortext (samt Trennlinie) als eigene Kategorie
+    if (baseCat === 'rules') foilCat(ctx, block.para.kind === 'flavor' ? 'flavor' : 'rules');
     if (block.flavorBarY != null && opts.flavorBar !== false) {
       ctx.save();
       ctx.shadowColor = 'transparent';
@@ -260,18 +264,21 @@ export function drawText(ctx, lay, symbols, opts = {}) {
       if (sx !== 1) ctx.restore();
     }
   }
+  if (baseCat) foilCat(ctx, baseCat);
   ctx.restore();
 }
 
 export function drawSymbol(ctx, symbols, code, x, y, d, shadow = null) {
   const img = symbols.get(code);
   if (shadow) {
+    const prev = foilCat(ctx, 'none'); // Schatten nicht in die Folienmaske
     ctx.save();
-    ctx.fillStyle = shadow.color || '#000';
+    ctx.fillStyle = shadow.color || '#000000';
     ctx.beginPath();
     ctx.arc(x + d / 2 + shadow.dx, y + d / 2 + shadow.dy, d / 2, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
+    foilCat(ctx, prev);
   }
   if (img) {
     ctx.drawImage(img, x, y, d, d);
@@ -281,7 +288,7 @@ export function drawSymbol(ctx, symbols, code, x, y, d, shadow = null) {
     ctx.beginPath();
     ctx.arc(x + d / 2, y + d / 2, d / 2, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#111';
+    ctx.fillStyle = '#000000';
     ctx.font = `${d * 0.6}px CMTitle`;
     ctx.textAlign = 'center';
     ctx.fillText(code.replace(/[{}]/g, ''), x + d / 2, y + d * 0.72);
@@ -353,10 +360,12 @@ export function drawFittedLine(ctx, text, family, cap, x, baseline, maxW, opts =
   ctx.translate(drawX, baseline);
   ctx.scale(sx, 1);
   if (opts.shadow) {
+    const prev = foilCat(ctx, 'none'); // Schatten nicht in die Folienmaske
     ctx.fillStyle = opts.shadow;
     ctx.fillText(text, opts.shadowDx ?? 3, opts.shadowDy ?? 3);
+    foilCat(ctx, prev);
   }
-  ctx.fillStyle = opts.color || '#111';
+  ctx.fillStyle = opts.color || '#000000';
   ctx.fillText(text, 0, 0);
   ctx.restore();
   return { size: s, width: w * sx };

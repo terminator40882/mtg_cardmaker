@@ -13,9 +13,10 @@ import { historicWordings, expectedWording } from './wording.js';
 import { dfcKind, drawDfcIcon, drawMdfcTab, drawBackPT, dfcIconUrl } from './dfc.js';
 import { renderLandscape } from './landscape.js';
 import { layoutPlaneswalker, drawPlaneswalkerText, drawLoyaltyShield as drawPwShield, setPwIcons } from './planeswalker.js';
-import { ccStatus, ccLayers, loadLayers, drawLayers, prepareLayers, ccArtBounds, drawWatermark, ccPwIcons, matchFrameColors, ccSymbolMap, CC_FLAVOR_BAR, CC_FLAVOR_BAR_LIGHT, ccDfcFrame, ccColumnImages, ccLandscapeLayers, ccClearFrame } from './cc.js';
+import { forceBorderColor, ccStatus, ccLayers, loadLayers, drawLayers, prepareLayers, ccArtBounds, drawWatermark, ccPwIcons, matchFrameColors, ccSymbolMap, CC_FLAVOR_BAR, CC_FLAVOR_BAR_LIGHT, ccDfcFrame, ccColumnImages, ccLandscapeLayers, ccClearFrame } from './cc.js';
 import { getPool, toBitmap, toBitmapMax } from './pool.js';
 import { fitRulesVariant } from './rulesfit.js';
+import { beginFoil, finishFoil, foilCat, withFoilCat } from './foil.js';
 import { alignArt, fitTextToScan, blockExtent, scanLines, boxEdges, sampleTextColor, cacheArtAlignment, hasArtAlignment, inkSimilarity } from './align.js';
 
 export { W, H };
@@ -173,12 +174,15 @@ function placeArt(img, box, adj = {}) {
  * wird das Bild gespiegelt und weichgezeichnet fortgesetzt.
  */
 export function drawArt(ctx, img, clip, adj = {}, fit = clip) {
+  withFoilCat(ctx, 'art', () => drawArtInner(ctx, img, clip, adj, fit));
+}
+function drawArtInner(ctx, img, clip, adj, fit) {
   ctx.save();
   ctx.beginPath();
   if (clip.r) roundRect(ctx, clip.x, clip.y, clip.w, clip.h + clip.r * 2, clip.r);
   else ctx.rect(clip.x, clip.y, clip.w, clip.h);
   ctx.clip();
-  ctx.fillStyle = '#111';
+  ctx.fillStyle = '#000000';
   ctx.fillRect(clip.x, clip.y, clip.w, clip.h);
   if (img) {
     const p = placeArt(img, fit, adj);
@@ -203,11 +207,13 @@ export function costWidth(codes, c) {
 }
 
 export function drawCost(ctx, codes, symbols, c) {
+  const prev = foilCat(ctx, 'cost');
   let x = c.right - costWidth(codes, c);
   for (const code of codes) {
     drawSymbol(ctx, symbols, code, x, c.cy - c.d / 2, c.d, c.shadow ? { ...c.shadow, color: 'rgba(0,0,0,0.95)' } : null);
     x += c.d + c.gap;
   }
+  foilCat(ctx, prev);
 }
 
 function drawLoyaltyCost(ctx, cost, cx, cy) {
@@ -215,6 +221,7 @@ function drawLoyaltyCost(ctx, cost, cx, cy) {
   const h = 86;
   const up = cost.startsWith('+');
   const down = cost.startsWith('−') || cost.startsWith('-');
+  const prevCat = foilCat(ctx, 'icons');
   ctx.save();
   ctx.beginPath();
   const x0 = cx - w / 2;
@@ -229,7 +236,7 @@ function drawLoyaltyCost(ctx, cost, cx, cy) {
     ctx.moveTo(x0, t); ctx.lineTo(x1, t); ctx.lineTo(x1 - 8, b); ctx.lineTo(x0 + 8, b);
   }
   ctx.closePath();
-  ctx.fillStyle = '#1b1a19';
+  ctx.fillStyle = '#000000';
   ctx.shadowColor = 'rgba(0,0,0,0.5)';
   ctx.shadowBlur = 8;
   ctx.fill();
@@ -239,6 +246,7 @@ function drawLoyaltyCost(ctx, cost, cx, cy) {
   ctx.stroke();
   ctx.restore();
   drawFittedLine(ctx, cost, 'CMTitle', 40, cx, cy + 20, w - 16, { align: 'center', color: '#fff' });
+  foilCat(ctx, prevCat);
 }
 
 function drawLoyaltyShield(ctx, value, L) {
@@ -247,6 +255,7 @@ function drawLoyaltyShield(ctx, value, L) {
   const top = b.y - 6;
   const w = 168;
   const h = 128;
+  const prevCat = foilCat(ctx, 'ptbox');
   ctx.save();
   ctx.beginPath();
   ctx.moveTo(cx - w / 2, top);
@@ -255,7 +264,7 @@ function drawLoyaltyShield(ctx, value, L) {
   ctx.quadraticCurveTo(cx + w / 2, top + h * 0.9, cx, top + h);
   ctx.quadraticCurveTo(cx - w / 2, top + h * 0.9, cx - w / 2, top + h * 0.55);
   ctx.closePath();
-  ctx.fillStyle = '#1b1a19';
+  ctx.fillStyle = '#000000';
   ctx.shadowColor = 'rgba(0,0,0,0.5)';
   ctx.shadowBlur = 10;
   ctx.fill();
@@ -264,7 +273,9 @@ function drawLoyaltyShield(ctx, value, L) {
   ctx.strokeStyle = '#cfc8b8';
   ctx.stroke();
   ctx.restore();
+  foilCat(ctx, 'pt');
   drawFittedLine(ctx, String(value), 'CMTitle', 54, cx, top + h * 0.62, w - 30, { align: 'center', color: '#fff' });
+  foilCat(ctx, prevCat);
 }
 
 function rarityLetter(r) {
@@ -300,14 +311,17 @@ function artistBrush(ctx, family, cap, cx, baseline, size, color, artistX, space
 }
 
 export function drawInfo(ctx, model) {
+  withFoilCat(ctx, 'info', () => drawInfoInner(ctx, model));
+}
+function drawInfoInner(ctx, model) {
   const L = model.layout;
   const I = L.info;
   const { card, face, opts } = model;
   const onFrame = L.style !== 'm15';
   // M15: Text steht im Rand; sonst direkt auf der Rahmenfläche
   const bg = onFrame ? (L.style === 'retro' ? model.palettes[0].retroTex[1] : model.palettes[0].tex[1]) : null;
-  const color = onFrame ? (luminance(bg) > 0.5 ? '#111' : '#f4f2ee') : (model.lightBorder ? '#111' : '#f2f2f2');
-  const shadow = onFrame && color !== '#111' ? 'rgba(0,0,0,0.8)' : null;
+  const color = onFrame ? (luminance(bg) > 0.5 ? '#000000' : '#f4f2ee') : (model.lightBorder ? '#000000' : '#f2f2f2');
+  const shadow = onFrame && color !== '#000000' ? 'rgba(0,0,0,0.8)' : null;
   const fs = (fam, cap) => `${sizeForCap(ctx, fam, cap).toFixed(2)}px ${fam}`;
   ctx.save();
   ctx.fillStyle = color;
@@ -379,6 +393,9 @@ export function drawFramesComposite(ctx, L, palettes, flags, scale) {
   };
   const a = make(palettes[0]);
   const b = make(palettes[1]);
+  // Folienmaske: Form der Rahmenebene (beide Paletten haben dieselbe), mit Kategorien
+  const foil = ctx.__foil;
+  if (foil) foil.direct((m) => drawFrameLayer(m, L, palettes[0], flags));
   const bx = b.getContext('2d');
   bx.setTransform(1, 0, 0, 1, 0, 0);
   bx.globalCompositeOperation = 'destination-in';
@@ -388,8 +405,8 @@ export function drawFramesComposite(ctx, L, palettes, flags, scale) {
   g.addColorStop(1, 'rgba(0,0,0,1)');
   bx.fillStyle = g;
   bx.fillRect(0, 0, b.width, b.height);
-  ctx.drawImage(a, 0, 0, L.W, L.H);
-  ctx.drawImage(b, 0, 0, L.W, L.H);
+  const put = () => { ctx.drawImage(a, 0, 0, L.W, L.H); ctx.drawImage(b, 0, 0, L.W, L.H); };
+  if (foil) foil.pause(put); else put();
 }
 
 /** Hauptfunktion: zeichnet die Karte auf ein Canvas. */
@@ -506,11 +523,14 @@ export async function renderCard(canvas, model, deps) {
 
   canvas.width = Math.round(W * scale);
   canvas.height = Math.round(H * scale);
-  const ctx = canvas.getContext('2d');
-  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  const rawCtx = canvas.getContext('2d');
+  rawCtx.setTransform(scale, 0, 0, scale, 0, 0);
+  // Folienmodus: Stellvertreter-Kontext schreibt die Schwarz-Weiß-Maske mit (siehe foil.js)
+  const ctx = opts.foil ? beginFoil(rawCtx, scale, opts.foil) : rawCtx;
   ctx.clearRect(0, 0, W, H);
 
   // Karte mit abgerundeten Ecken + Randfarbe
+  foilCat(ctx, 'border');
   ctx.save();
   ctx.beginPath();
   roundRect(ctx, 0, 0, W, H, L.radius);
@@ -526,6 +546,7 @@ export async function renderCard(canvas, model, deps) {
     model.textCap = renderLandscape(ctx, model, { art, setIcon, symbols, keywords, scale, official: officialSym,
       cc: landLayers ? { ...land, layers: landLayers } : null });
     ctx.restore();
+    if (opts.foil) model.foil = finishFoil(ctx, L.radius);
     return model;
   }
 
@@ -547,6 +568,9 @@ export async function renderCard(canvas, model, deps) {
       matchFrameColors(ctx, cc, scan, W, H, [artClip], colorRects);
     }
     perfMark('colors');
+    foilCat(ctx, 'watermark');
+    // schwarzer Rand: 100 % Schwarz (Card-Conjurer-Grafik und Farbabgleich liefern sonst Fast-Schwarz)
+    if (model.borderKey === 'black') forceBorderColor(ctx, cc, W, H, '#000000');
     if (opts.watermark !== false) await drawWatermark(ctx, model, L, scale);
   } else {
     if (model.palettes[0].variant === 'devoid' && L.style === 'm15') {
@@ -561,10 +585,11 @@ export async function renderCard(canvas, model, deps) {
   }
 
   // Artwork-Kontur
+  foilCat(ctx, 'artline');
   if (!cc && L.style === 'm15' && L.kind !== 'pw') {
     ctx.save();
     ctx.lineWidth = 4;
-    ctx.strokeStyle = 'rgba(10,10,10,0.9)';
+    ctx.strokeStyle = '#000000';
     ctx.strokeRect(L.art.x - 2, L.art.y - 2, L.art.w + 4, L.art.h + 4);
     ctx.restore();
   }
@@ -572,20 +597,22 @@ export async function renderCard(canvas, model, deps) {
   const retro = L.style === 'retro';
   // Rückseiten von Transform-Karten haben dunkle Leisten mit weißer Schrift
   const darkBack = model.card.layout === 'transform' && model.faceIdx === 1 && L.style === 'm15';
-  let headColor = darkBack ? '#ffffff' : retro ? (luminance(model.palettes[0].retroTex[1]) > 0.55 ? '#111' : '#fbfaf6') : '#111';
+  let headColor = darkBack ? '#ffffff' : retro ? (luminance(model.palettes[0].retroTex[1]) > 0.55 ? '#000000' : '#fbfaf6') : '#000000';
   // Schriftfarbe von Name/Typzeile aus dem Scan (z. B. weiße Titel mit Schatten auf hellen Ice-Age-Rahmen)
   const sampleHead = (t, fam, cap, x, base, maxW) => (opts.alignArt && scan && opts.matchColors !== false
     ? sampleTextColor(scan, W, H, { x: x - 10, y: base - cap * 1.6, w: Math.min(maxW, 900) + 20, h: cap * 2.1 },
       (c) => drawFittedLine(c, t, fam, cap, x, base, maxW, { color: '#fff' }), { maxLightBg: retro ? 256 : 140 }) : null);
   const sampledName = sampleHead(smartQuotes(face.name), L.nameText.family, L.nameText.cap, L.nameText.x, L.nameText.baseline, L.nameText.right - L.nameText.x - 200);
-  if (sampledName) headColor = sampledName;
+  // dunkle Schrift ist gedruckt schwarz – im Scan nur durch Druckraster/Papier aufgehellt
+  const deepBlack = (c) => (c && luminance(c) < 0.3 ? '#000000' : c);
+  if (sampledName) headColor = deepBlack(sampledName);
   const headShadow = (retro || darkBack) && luminance(headColor) > 0.45 ? 'rgba(0,0,0,0.9)' : null;
   // Typzeile eigens: bei Clear Textboxes ("inverted") liegt sie dunkel über dem Artwork -> weiße Schrift
   // mit Schatten (packM15ClearTextboxes), sonst wie der Name; der Scan entscheidet, wenn vorhanden
   const clear = !!cc && ccClearFrame(model);
   let typeColor = clear ? '#ffffff' : headColor;
   const sampledType = sampleHead(face.type_line, L.typeText.family, L.typeText.cap, L.typeText.x, L.typeText.baseline, L.setSym.right - L.typeText.x - 200);
-  if (sampledType && !clear) typeColor = sampledType;
+  if (sampledType && !clear) typeColor = deepBlack(sampledType);
   const typeShadow = luminance(typeColor) > 0.45 && (retro || darkBack || clear || luminance(headColor) <= 0.45) ? 'rgba(0,0,0,0.9)' : headShadow;
 
   perfMark('frame');
@@ -599,7 +626,9 @@ export async function renderCard(canvas, model, deps) {
   // Card-Conjurer-DFC-Rahmen: Symbolkreis/Pfeil und MDFC-Lasche sind Teil des Rahmenbilds
   const ccDfc = !!cc && !!dfc && ccDfcFrame(model);
   const ccIcon = ccDfc ? await loadImage(dfcIconUrl(dfc, model.faceIdx === 1, model.card.frame_effects || [])).catch(() => null) : null;
+  foilCat(ctx, 'icons');
   const nameShift = dfc ? drawDfcIcon(ctx, dfc, model.faceIdx === 1, model.card.frame_effects, L.cost.cy + 1, null, { cc: ccDfc, ccIcon }) : 0;
+  foilCat(ctx, 'name');
   drawFittedLine(ctx, smartQuotes(face.name), N.family, N.cap, N.x + nameShift, N.baseline,
     N.right - N.x - nameShift - cw - (cw ? 20 : 0), { color: headColor, shadow: headShadow });
 
@@ -607,11 +636,14 @@ export async function renderCard(canvas, model, deps) {
   const plainSymbol = (model.card.released_at || '9999') < '1998-06-01';
   // Drucke ohne Set-Symbol: bekannte Sets nie; sonst entscheidet bei alten Rahmen der Scan
   const noSymbol = NO_SYMBOL_SETS.has(model.card.set);
+  foilCat(ctx, 'setsym');
   const symW = noSymbol ? 0 : drawSetSymbol(ctx, setIcon, model.card.rarity, { ...L.setSym, outline: L.setSym.outline ?? (retro ? 3 : 4), plain: plainSymbol,
     scan: opts.alignArt ? scan : null, W, H, fixedSize: L.style === 'm15', official: officialSym, requireInScan: retro });
   const T = L.typeText;
   // Farbindikator (Punkt vor der Typzeile, z. B. Rückseiten von DFCs) – Card Conjurer m15/ciPips
+  foilCat(ctx, 'icons');
   const ciShift = face.color_indicator && L.style !== 'retro' ? await drawColorIndicator(ctx, face.color_indicator, T) : 0;
+  foilCat(ctx, 'typeline');
   drawFittedLine(ctx, face.type_line, T.family, T.cap, T.x + ciShift, T.baseline,
     Math.min(T.right, L.setSym.right - (symW ? symW + 24 : 0)) - T.x - ciShift, { color: typeColor, shadow: typeShadow,
       ...(clear ? { shadowDx: 2, shadowDy: 2 } : {}) });
@@ -619,10 +651,12 @@ export async function renderCard(canvas, model, deps) {
   perfMark('head');
   // Regeltext
   let textBox = { ...L.text };
+  foilCat(ctx, 'icons');
   if (dfc === 'mdfc' && model.card.card_faces?.length === 2) {
     drawMdfcTab(ctx, model.card.card_faces[1 - model.faceIdx], model.faceIdx === 1, symbols, model.card.color_identity, { cc: ccDfc });
     textBox = { ...textBox, h: textBox.h - 80 };
   }
+  foilCat(ctx, 'pt');
   if (dfc === 'transform' && model.faceIdx === 0 && model.card.card_faces?.length === 2 && L.ptPlate) {
     drawBackPT(ctx, model.card.card_faces[1], L.ptPlate.x + L.ptPlate.w - 8, L.ptPlate.y - 46);
   }
@@ -702,6 +736,7 @@ export async function renderCard(canvas, model, deps) {
     }, `${opts.scanUrl}|${tag}|${model.faceIdx}|${model.face.oracle_text}`);
     return draw(ctx, best ? { ...model, opts: { ...opts, fontCap: best.cap } } : model);
   };
+  foilCat(ctx, 'rules');
   if (L.kind === 'adventure') {
     model.textCap = fitColumnsToScan((x, m) => drawAdventure(x, m, L, m.palettes[0], symbols, keywords, ptZone), 'adv');
   } else if (L.kind === 'saga') {
@@ -828,7 +863,7 @@ export async function renderCard(canvas, model, deps) {
         if (copied && copied.worst < 0.12) { lay = copied; model.layoutCopied = true; }
       }
     }
-    if (flags.planeswalker && !retroLayout) drawPlaneswalkerRows(ctx, lay, L);
+    if (flags.planeswalker && !retroLayout) withFoilCat(ctx, 'textbox', () => drawPlaneswalkerRows(ctx, lay, L));
     // Schriftfarbe des Regeltexts: weiß mit Schatten bei Clear Textboxes; mit Scan wird gemessen
     // (helle Schrift auf dunklem Textfeld, z. B. FNM-/Secret-Lair-Drucke)
     let rulesColor = clear ? '#ffffff' : null;
@@ -845,6 +880,7 @@ export async function renderCard(canvas, model, deps) {
 
   perfMark('text');
   // P/T bzw. Loyalität
+  foilCat(ctx, 'pt');
   if (L.kind === 'pw') {
     drawPwShield(ctx, face.loyalty, L.shield);
   } else if (flags.planeswalker && L.ptPlate) {
@@ -857,13 +893,15 @@ export async function renderCard(canvas, model, deps) {
     } else {
       const b = L.ptPlate;
       drawFittedLine(ctx, pt, L.pt.family, L.pt.cap, b.x + b.w / 2, b.y + b.h / 2 + L.pt.baselineOffset, b.w - 50,
-        { align: 'center', color: flags.vehicle || darkBack ? '#ffffff' : '#111' });
+        { align: 'center', color: flags.vehicle || darkBack ? '#ffffff' : '#000000' });
     }
   }
 
+  foilCat(ctx, 'stamp');
   if (flags.holo && !cc) drawHolo(ctx, L);
   drawInfo(ctx, model);
   ctx.restore();
+  if (opts.foil) model.foil = finishFoil(ctx, L.radius);
   perfMark('end');
   return model;
 }

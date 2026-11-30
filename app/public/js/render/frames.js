@@ -1,6 +1,7 @@
 // Zeichnet die Rahmenebene (ohne Text/Artwork) für die verschiedenen Stile.
 import { fillTexture, texture, lighten, darken, mix } from './textures.js';
 import { VEHICLE_PT } from './palettes.js';
+import { foilCat } from './foil.js';
 
 export function roundRect(ctx, x, y, w, h, r) {
   r = Math.min(r, w / 2, h / 2);
@@ -52,6 +53,7 @@ function artPath(ctx, a) {
 }
 
 function fillFrame(ctx, L, colors, pathFn, kind, alpha = 1) {
+  foilCat(ctx, 'frame');
   ctx.save();
   ctx.beginPath();
   pathFn();
@@ -125,6 +127,7 @@ function crown(ctx, L, pal) {
     ctx.lineTo(x1, 170);
     ctx.closePath();
   };
+  foilCat(ctx, 'crown');
   ctx.save();
   path();
   softShadow(ctx, 10, 0, 0.6);
@@ -153,9 +156,11 @@ function crown(ctx, L, pal) {
  * flags: { legendary, pt, vehicle, planeswalker }
  */
 export function drawFrameLayer(ctx, L, pal, flags) {
-  if (L.style === 'retro') return drawRetroLayer(ctx, L, pal, flags);
-  if (L.style === 'm2003') return draw2003Layer(ctx, L, pal, flags);
-  return drawM15Layer(ctx, L, pal, flags);
+  const prev = foilCat(ctx, 'frame');
+  if (L.style === 'retro') drawRetroLayer(ctx, L, pal, flags);
+  else if (L.style === 'm2003') draw2003Layer(ctx, L, pal, flags);
+  else drawM15Layer(ctx, L, pal, flags);
+  foilCat(ctx, prev);
 }
 
 function drawPwLayer(ctx, L, pal) {
@@ -166,6 +171,7 @@ function drawPwLayer(ctx, L, pal) {
   ctx.beginPath();
   roundRect(ctx, f.x, f.y, f.w, f.h, f.r);
   ctx.clip();
+  foilCat(ctx, 'artline');
   ctx.beginPath();
   artPath(ctx, { ...L.art, x: L.art.x - 7, y: L.art.y - 7, w: L.art.w + 14, r: L.art.r + 7 });
   ctx.lineWidth = 9;
@@ -174,11 +180,13 @@ function drawPwLayer(ctx, L, pal) {
   ctx.beginPath();
   artPath(ctx, { ...L.art, x: L.art.x - 2, y: L.art.y - 2, w: L.art.w + 4, r: L.art.r + 2 });
   ctx.lineWidth = 4;
-  ctx.strokeStyle = 'rgba(15,15,15,0.9)';
+  ctx.strokeStyle = '#000000';
   ctx.stroke();
   ctx.restore();
   const cap = (b) => capsule(ctx, b, 20);
+  foilCat(ctx, 'title');
   plate(ctx, L, L.namePlate, cap, { fill: pal.plate });
+  foilCat(ctx, 'type');
   plate(ctx, L, L.typePlate, cap, { fill: pal.plate });
 }
 
@@ -190,6 +198,7 @@ function drawM15Layer(ctx, L, pal, flags) {
   if (pal.variant === 'nyx') nyxLace(ctx, L, pal);
 
   // 2. einfarbige Innenkante um Artwork und Leisten
+  foilCat(ctx, 'frame');
   ctx.save();
   ctx.beginPath();
   rect(ctx, L.band);
@@ -212,13 +221,17 @@ function drawM15Layer(ctx, L, pal, flags) {
   if (flags.legendary) crown(ctx, L, pal);
 
   const cap = (b) => capsule(ctx, b, 20);
+  foilCat(ctx, 'title');
   plate(ctx, L, L.namePlate, cap, { fill: pal.plate });
+  foilCat(ctx, 'type');
   plate(ctx, L, L.typePlate, cap, { fill: pal.plate });
 
+  foilCat(ctx, 'ptbox');
   if (flags.pt && !flags.planeswalker) ptBox(ctx, L, pal, flags, 26);
 }
 
 function textBox(ctx, L, pal, edge) {
+  foilCat(ctx, 'textbox');
   const b = L.box;
   if (pal.variant !== 'devoid') {
     ctx.save();
@@ -272,6 +285,7 @@ function draw2003Layer(ctx, L, pal, flags) {
   const f = L.frame;
   fillFrame(ctx, L, pal.tex.map((c) => lighten(c, 0.08)), () => roundRect(ctx, f.x, f.y, f.w, f.h, f.r));
   // dunkle Kontur ums Artwork
+  foilCat(ctx, 'artline');
   ctx.save();
   ctx.lineWidth = 12;
   ctx.strokeStyle = darken(pal.band, 0.35);
@@ -280,8 +294,11 @@ function draw2003Layer(ctx, L, pal, flags) {
   textBox(ctx, L, { ...pal, band: darken(pal.band, 0.35) }, 8);
   const path = (b) => roundRect(ctx, b.x, b.y, b.w, b.h, 30);
   const outline = darken(pal.band, 0.35);
+  foilCat(ctx, 'title');
   plate(ctx, L, L.namePlate, path, { fill: pal.plate, outline, outlineW: 8 });
+  foilCat(ctx, 'type');
   plate(ctx, L, L.typePlate, path, { fill: pal.plate, outline, outlineW: 8 });
+  foilCat(ctx, 'ptbox');
   if (flags.pt && !flags.planeswalker) {
     if (flags.vehicle) plate(ctx, L, L.ptPlate, path, { fill: VEHICLE_PT.fill, outline, outlineW: 8, kind: 'box' });
     else plate(ctx, L, L.ptPlate, path, { fill: mix(pal.plate, '#c9ccce', 0.5), outline: '#2a2a2a', outlineW: 6 });
@@ -329,8 +346,10 @@ function drawRetroLayer(ctx, L, pal, flags) {
   ctx.restore();
 
   if (L.variant === '93') {
+    foilCat(ctx, 'artline');
     bevelRect(ctx, L.art, L.artBevel, darken(tex[1], 0.25), lighten(tex[1], 0.3));
     // Textfeld: getönt, mit breiter Fase
+    foilCat(ctx, 'textbox');
     const bv = L.boxBevel;
     const boxCol = mix(tex[1], '#ffffff', 0.32);
     ctx.save();
@@ -348,7 +367,9 @@ function drawRetroLayer(ctx, L, pal, flags) {
     ctx.fill();
     ctx.restore();
   } else {
+    foilCat(ctx, 'artline');
     bevelRect(ctx, L.art, L.artBevel, darken(tex[0], 0.45), lighten(tex[1], 0.25));
+    foilCat(ctx, 'textbox');
     ctx.save();
     ctx.beginPath();
     raggedRect(ctx, L.box);
@@ -366,6 +387,7 @@ function drawRetroLayer(ctx, L, pal, flags) {
 
 /** Feine helle Netzstruktur für Nyx-Rahmen */
 function nyxLace(ctx, L, pal) {
+  foilCat(ctx, 'frame');
   const f = L.frame;
   ctx.save();
   ctx.beginPath();
@@ -393,7 +415,7 @@ export function drawHolo(ctx, L) {
   ctx.beginPath();
   ctx.ellipse(cx, cy, rx, ry, 0, Math.PI, 0);
   ctx.closePath();
-  ctx.fillStyle = '#121212';
+  ctx.fillStyle = '#000000';
   ctx.fill();
   ctx.beginPath();
   ctx.ellipse(cx, cy + 2, rx - 9, ry - 8, 0, Math.PI, 0);
